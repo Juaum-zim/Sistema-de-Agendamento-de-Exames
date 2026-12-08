@@ -25,22 +25,19 @@
         {{ comContagem(unidade, contagem(resumo?.unidadeSolicitante, unidade)) }}
       </option>
     </select>
-    <div class="flex gap-2">
-      <select :value="periodo" class="form-control" aria-label="Filtrar por período" @change="aoPeriodo">
-        <option value="24">{{ comContagem('Últimas 24 h', contagem(resumo?.periodo, '24')) }}</option>
-        <option value="72">{{ comContagem('Últimas 72 h', contagem(resumo?.periodo, '72')) }}</option>
-        <option value="168">{{ comContagem('Últimos 7 dias', contagem(resumo?.periodo, '168')) }}</option>
-        <option value="720">{{ comContagem('Últimos 30 dias', contagem(resumo?.periodo, '720')) }}</option>
-        <option value="todos">{{ comContagem('Todo o período', contagem(resumo?.periodo, 'todos')) }}</option>
-      </select>
-      <Button variant="primary" @click="emit('filtrar')">Filtrar</Button>
-    </div>
+    <select :value="periodo" class="form-control" aria-label="Filtrar por período" @change="aoPeriodo">
+      <option value="24">{{ comContagem('Últimas 24 h', contagem(resumo?.periodo, '24')) }}</option>
+      <option value="72">{{ comContagem('Últimas 72 h', contagem(resumo?.periodo, '72')) }}</option>
+      <option value="168">{{ comContagem('Últimos 7 dias', contagem(resumo?.periodo, '168')) }}</option>
+      <option value="720">{{ comContagem('Últimos 30 dias', contagem(resumo?.periodo, '720')) }}</option>
+      <option value="todos">{{ comContagem('Todo o período', contagem(resumo?.periodo, 'todos')) }}</option>
+    </select>
   </div>
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue';
 import { ROTULOS_STATUS, type ResumoFila } from '../types/sae';
-import Button from './Button.vue';
 
 defineProps<{
   busca: string;
@@ -63,6 +60,33 @@ const emit = defineEmits<{
   (e: 'filtrar'): void;
 }>();
 
+/** Pausa antes de recarregar a fila enquanto o usuário digita na busca. */
+const ATRASO_BUSCA_MS = 350;
+let temporizador: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Aplica o filtro assim que ele é escolhido: imediatamente nos selects e
+ * após uma pausa na busca (para não recarregar a cada tecla).
+ */
+function aplicar(imediato: boolean): void {
+  if (temporizador !== null) {
+    clearTimeout(temporizador);
+    temporizador = null;
+  }
+  if (imediato) {
+    emit('filtrar');
+    return;
+  }
+  temporizador = setTimeout(() => {
+    temporizador = null;
+    emit('filtrar');
+  }, ATRASO_BUSCA_MS);
+}
+
+onBeforeUnmount(() => {
+  if (temporizador !== null) clearTimeout(temporizador);
+});
+
 /** Soma das contagens de uma faceta (opção "Todos"). */
 function total(mapa?: Record<string, number> | null): number | undefined {
   if (!mapa) return undefined;
@@ -82,21 +106,26 @@ function comContagem(rotulo: string, quantidade: number | undefined): string {
 
 function aoBusca(evento: Event): void {
   emit('update:busca', (evento.target as HTMLInputElement).value);
+  aplicar(false);
 }
 
 function aoStatus(evento: Event): void {
   emit('update:status', (evento.target as HTMLSelectElement).value);
+  aplicar(true);
 }
 
 function aoTipo(evento: Event): void {
   emit('update:tipoExame', (evento.target as HTMLSelectElement).value);
+  aplicar(true);
 }
 
 function aoUnidade(evento: Event): void {
   emit('update:unidadeSolicitante', (evento.target as HTMLSelectElement).value);
+  aplicar(true);
 }
 
 function aoPeriodo(evento: Event): void {
   emit('update:periodo', (evento.target as HTMLSelectElement).value);
+  aplicar(true);
 }
 </script>

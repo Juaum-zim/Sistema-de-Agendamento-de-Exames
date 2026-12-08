@@ -19,16 +19,27 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
   /** Contagem de itens por valor de cada filtro, exibida nas opções dos selects. */
   const resumo = ref<ResumoFila | null>(null);
 
+  /**
+   * Número da consulta em andamento. Como os filtros agora são aplicados ao
+   * serem selecionados, várias buscas podem ser disparadas em sequência: só a
+   * mais recente pode gravar resultado, erro ou estado de carregamento.
+   */
+  let sequencia = 0;
+
   async function carregar(): Promise<void> {
+    const consulta = ++sequencia;
     carregando.value = true;
     erro.value = '';
     try {
       const [resultado] = await Promise.all([
         sae.listarFila(filtros.value),
         sae.resumirFila(filtros.value)
-          .then((resumoFila) => { resumo.value = resumoFila; })
+          .then((resumoFila) => {
+            if (consulta === sequencia) resumo.value = resumoFila;
+          })
           .catch(() => undefined),
       ]);
+      if (consulta !== sequencia) return;
       solicitacoes.value = resultado.itens;
       paginacao.value = {
         total: resultado.total,
@@ -37,9 +48,11 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
         totalPaginas: resultado.totalPaginas,
       };
     } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível carregar a fila.';
+      if (consulta === sequencia) {
+        erro.value = e instanceof Error ? e.message : 'Não foi possível carregar a fila.';
+      }
     } finally {
-      carregando.value = false;
+      if (consulta === sequencia) carregando.value = false;
     }
   }
 

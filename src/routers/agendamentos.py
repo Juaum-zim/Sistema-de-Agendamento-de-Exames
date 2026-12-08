@@ -122,6 +122,60 @@ class ReagendarDaFilaPayload(BaseModel):
     autor: str = Field(min_length=1)
 
 
+class ContatoEfetuadoPayload(BaseModel):
+    """Contato efetuado: aguardando contato → aguardando confirmação."""
+
+    dataContato: str = Field(min_length=1)
+    autor: str = Field(min_length=1)
+
+
+class AceitarConfirmacaoPayload(BaseModel):
+    """Aceite: aguardando confirmação → agendado."""
+
+    observacao: Optional[str] = None
+    autor: str = Field(min_length=1)
+
+
+class RecusarConfirmacaoPayload(BaseModel):
+    """Recusa: aguardando confirmação → aguardando reagendamento."""
+
+    observacao: Optional[str] = None
+    autor: str = Field(min_length=1)
+
+
+class SemRespostaPayload(BaseModel):
+    """Sem resposta: aguardando confirmação → aguardando reagendamento."""
+
+    observacao: Optional[str] = None
+    autor: str = Field(min_length=1)
+
+
+class ReagendadoPayload(BaseModel):
+    """Reagendado: aguardando reagendamento ou agendado → aguardando contato."""
+
+    autor: str = Field(min_length=1)
+
+
+class CancelarRequisicaoPayload(BaseModel):
+    """Cancelar requisição: qualquer status exceto cancelado → recebida."""
+
+    motivo: str = Field(min_length=1)
+    autor: str = Field(min_length=1)
+
+
+class MarcacaoRealizadaPayload(BaseModel):
+    """Marcação realizada: recebida → aguardando contato."""
+
+    autor: str = Field(min_length=1)
+
+
+class CorrigirValidarPayload(BaseModel):
+    """Corrigir e validar: pendente de correção → aguardando contato."""
+
+    justificativa: str = Field(min_length=1)
+    autor: str = Field(min_length=1)
+
+
 @solicitacoes_router.post("/{solicitacao_id}/validacao")
 async def validar_solicitacao(
     solicitacao_id: str,
@@ -221,14 +275,154 @@ async def reagendar_da_fila(
     )
 
 
+@solicitacoes_router.post("/{solicitacao_id}/marcacao-realizada")
+async def marcacao_realizada(
+    solicitacao_id: str,
+    payload: MarcacaoRealizadaPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Marcação realizada: RECEBIDA → AGUARDANDO_CONTATO."""
+    return await controller.marcacao_realizada(
+        db,
+        solicitacao_id=solicitacao_id,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@solicitacoes_router.post("/{solicitacao_id}/corrigir-validar")
+async def corrigir_validar(
+    solicitacao_id: str,
+    payload: CorrigirValidarPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Corrigir e Validar: PENDENTE_CORRECAO → AGUARDANDO_CONTATO."""
+    return await controller.corrigir_validar(
+        db,
+        solicitacao_id=solicitacao_id,
+        justificativa=payload.justificativa,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@solicitacoes_router.post("/{solicitacao_id}/contato-efetuado")
+async def contato_efetuado(
+    solicitacao_id: str,
+    payload: ContatoEfetuadoPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Contato efetuado: AGUARDANDO_CONTATO → AGUARDANDO_CONFIRMACAO."""
+    return await controller.contato_efetuado(
+        db,
+        solicitacao_id=solicitacao_id,
+        data_contato=payload.dataContato,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@solicitacoes_router.post("/{solicitacao_id}/aceite")
+async def aceitar_confirmacao(
+    solicitacao_id: str,
+    payload: AceitarConfirmacaoPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Aceite: AGUARDANDO_CONFIRMACAO → AGENDADA."""
+    return await controller.aceitar_confirmacao(
+        db,
+        solicitacao_id=solicitacao_id,
+        observacao=payload.observacao,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@solicitacoes_router.post("/{solicitacao_id}/recusa")
+async def recusar_confirmacao(
+    solicitacao_id: str,
+    payload: RecusarConfirmacaoPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Recusa: AGUARDANDO_CONFIRMACAO → AGUARDANDO_REAGENDAMENTO."""
+    return await controller.recusar_confirmacao(
+        db,
+        solicitacao_id=solicitacao_id,
+        observacao=payload.observacao,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@solicitacoes_router.post("/{solicitacao_id}/sem-resposta")
+async def sem_resposta(
+    solicitacao_id: str,
+    payload: SemRespostaPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Sem resposta: AGUARDANDO_CONFIRMACAO → AGUARDANDO_REAGENDAMENTO."""
+    return await controller.sem_resposta(
+        db,
+        solicitacao_id=solicitacao_id,
+        observacao=payload.observacao,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@solicitacoes_router.post("/{solicitacao_id}/reagendado")
+async def reagendado_da_fila(
+    solicitacao_id: str,
+    payload: ReagendadoPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Reagendado: AGUARDANDO_REAGENDAMENTO/AGENDADA → AGUARDANDO_CONTATO."""
+    return await controller.reagendado_da_fila(
+        db,
+        solicitacao_id=solicitacao_id,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@solicitacoes_router.post("/{solicitacao_id}/cancelar-requisicao")
+async def cancelar_requisicao(
+    solicitacao_id: str,
+    payload: CancelarRequisicaoPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Cancelar requisição: qualquer status exceto CANCELADA → RECEBIDA."""
+    return await controller.cancelar_requisicao(
+        db,
+        solicitacao_id=solicitacao_id,
+        motivo=payload.motivo,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
 @router.get("/fila")
 async def listar_fila(
     db: AsyncSession = Depends(get_app_db_session),
     current_user: dict = Depends(verificar_leitura),
-    ip: Optional[str] = None,
 ):
-    """Lista a fila de marcação, aplicando a verificação automática de não confirmação (24h)."""
-    await controller.verificar_e_atualizar_nao_confirmados(db, ip)
+    """Lista a fila de marcação."""
     solicitacoes = await db.scalars(
         select(Solicitacao).where(
             Solicitacao.deleted_at.is_(None),

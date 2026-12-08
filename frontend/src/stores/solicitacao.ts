@@ -114,6 +114,94 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
     }
   }
 
+  async function marcacaoRealizada(): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.marcacaoRealizada(selecionada.value.id, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível realizar a marcação.';
+    }
+  }
+
+  async function corrigirValidar(justificativa: string): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.corrigirValidar(selecionada.value.id, justificativa, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível corrigir e validar.';
+    }
+  }
+
+  async function contatoEfetuado(dataContato: string): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.contatoEfetuado(selecionada.value.id, dataContato, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível registrar o contato.';
+    }
+  }
+
+  async function aceitarConfirmacao(observacao?: string): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.aceitarConfirmacao(selecionada.value.id, observacao, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível aceitar a confirmação.';
+    }
+  }
+
+  async function recusarConfirmacao(observacao?: string): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.recusarConfirmacao(selecionada.value.id, observacao, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível registrar a recusa.';
+    }
+  }
+
+  async function semResposta(observacao?: string): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.semResposta(selecionada.value.id, observacao, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível registrar sem resposta.';
+    }
+  }
+
+  async function reagendado(): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.reagendadoDaFila(selecionada.value.id, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível reagendar.';
+    }
+  }
+
+  async function cancelarRequisicao(motivo: string): Promise<void> {
+    if (!selecionada.value) return;
+    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+    try {
+      await sae.cancelarRequisicao(selecionada.value.id, motivo, autor);
+      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+    } catch (e) {
+      erro.value = e instanceof Error ? e.message : 'Não foi possível cancelar a requisição.';
+    }
+  }
+
   return {
     solicitacoes,
     selecionada,
@@ -131,5 +219,13 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
     agendarDaFila,
     cancelarDaFila,
     reagendarDaFila,
+    marcacaoRealizada,
+    corrigirValidar,
+    contatoEfetuado,
+    aceitarConfirmacao,
+    recusarConfirmacao,
+    semResposta,
+    reagendado,
+    cancelarRequisicao,
   };
 });

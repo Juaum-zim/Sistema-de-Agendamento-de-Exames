@@ -45,7 +45,6 @@ STATUS_AGUARDANDO_CONFIRMACAO = "AGUARDANDO_CONFIRMACAO"
 STATUS_AGUARDANDO_REAGENDAMENTO = "AGUARDANDO_REAGENDAMENTO"
 STATUS_AGENDADA = "AGENDADA"
 STATUS_CANCELADA = "CANCELADA"
-STATUS_NAO_CONFIRMADO = "NAO_CONFIRMADO"
 # Estados que permitem criar ou remarcar uma proposta/agendamento.
 STATUS_AGENDAVEIS = {
     STATUS_AGUARDANDO_CONTATO,
@@ -57,7 +56,6 @@ STATUS_OCUPANTES = {"ATIVO", "PROPOSTO"}
 # Status que permitem cancelamento da fila de marcação.
 STATUS_CANCELÁVEIS = {
     STATUS_AGUARDANDO_CONFIRMACAO,
-    STATUS_NAO_CONFIRMADO,
     STATUS_AGUARDANDO_REAGENDAMENTO,
     STATUS_AGENDADA,
 }
@@ -680,98 +678,6 @@ async def registrar_contato(
     return resposta
 
 
-# ---------------------------------------------------------------------------
-# Verificação automática de não confirmação (24h)
-# ---------------------------------------------------------------------------
-
-async def verificar_e_atualizar_nao_confirmados(
-    db: AsyncSession,
-    ip: Optional[str],
-) -> List[Dict[str, Any]]:
-    """Move solicitações em AGUARDANDO_CONFIRMACAO há mais de 24h para NAO_CONFIRMADO.
-
-    A verificação usa a tabela de auditoria para encontrar quando o status
-    mudou para AGUARDANDO_CONFIRMACAO. Para cada solicitação expirada, o
-    status passa para NAO_CONFIRMADO e o agendamento associado é cancelado,
-    liberando a vaga.
-    """
-    agora = _agora()
-    limite = agora - timedelta(hours=24)
-
-    # Busca solicitações em AGUARDANDO_CONFIRMACAO.
-    resultado = await db.execute(
-        select(Solicitacao).where(
-            Solicitacao.status == STATUS_AGUARDANDO_CONFIRMACAO,
-            Solicitacao.deleted_at.is_(None),
-        )
-    )
-    solicitacoes = resultado.scalars().all()
-
-    atualizadas: List[Dict[str, Any]] = []
-    for solicitacao in solicitacoes:
-        # Verifica a última mudança de status para AGUARDANDO_CONFIRMACAO na auditoria.
-        ultimo = await db.execute(
-            select(AuditLog)
-            .where(
-                AuditLog.recurso == f"solicitacao:{solicitacao.id}",
-                AuditLog.categoria == "NEGOCIO_CLINICO",
-                AuditLog.dados_novos.like(f'%"status": "{STATUS_AGUARDANDO_CONFIRMACAO}"%'),
-            )
-            .order_by(AuditLog.created_at.desc())
-            .limit(1)
-        )
-        entrada = ultimo.scalars().first()
-        if not entrada:
-            continue
-        mudanca_em = entrada.created_at
-        if mudanca_em.tzinfo is None:
-            mudanca_em = mudanca_em.replace(tzinfo=timezone.utc)
-        if mudanca_em >= limite:
-            continue
-
-        # Atualiza para NAO_CONFIRMADO.
-        status_anterior = solicitacao.status
-        solicitacao.status = STATUS_NAO_CONFIRMADO
-        solicitacao.atualizado_em = _agora()
-        await db.flush()
-
-        # Cancela o agendamento associado (libera a vaga).
-        agendamento = await db.execute(
-            select(Agendamento).where(
-                Agendamento.solicitacao_id == solicitacao.id,
-                Agendamento.status.in_(STATUS_OCUPANTES),
-                Agendamento.deleted_at.is_(None),
-            )
-        )
-        ag = agendamento.scalars().first()
-        if ag:
-            ag_status_anterior = ag.status
-            ag.status = "CANCELADO"
-            ag.justificativa = "Não confirmado pelo paciente após 24h."
-            ag.cancelado_em = _agora()
-            await db.flush()
-
-        await _auditar(
-            db,
-            usuario="Sistema",
-            categoria="NEGOCIO_CLINICO",
-            acao="MARCAR_NAO_CONFIRMADO",
-            recurso=f"solicitacao:{solicitacao.id}",
-            anteriores={"statusSolicitacao": status_anterior},
-            novos={"statusSolicitacao": STATUS_NAO_CONFIRMADO},
-            ip=ip,
-        )
-        atualizadas.append({
-            "solicitacaoId": solicitacao.id,
-            "protocolo": solicitacao.protocolo,
-            "statusAnterior": status_anterior,
-            "statusNovo": STATUS_NAO_CONFIRMADO,
-        })
-
-    return atualizadas
-
-
-# ---------------------------------------------------------------------------
 # Operações da fila de marcação
 # ---------------------------------------------------------------------------
 
@@ -983,6 +889,336 @@ async def reagendar_da_fila(
         ip=ip,
     )
     return dto
+
+
+# ---------------------------------------------------------------------------
+# Novas ações da fila de marcação (por status)
+# ---------------------------------------------------------------------------
+
+STATUS_PARA_MARCACAO_REALIZADA = {"RECEBIDA"}
+STATUS_PARA_CORRIGIR_VALIDAR = {"PENDENTE_CORRECAO"}
+STATUS_PARA_CONTATO_EFETUADO = {"AGUARDANDO_CONTATO"}
+STATUS_PARA_CONFIRMACAO_RESPOSTA = {"AGUARDANDO_CONFIRMACAO"}
+STATUS_PARA_REAGENDADO = {"AGUARDANDO_REAGENDAMENTO", "AGENDADA"}
+STATUS_PARA_CANCELAR_REQUISICAO = {
+    STATUS_RECEBIDA,
+    STATUS_PENDENTE_CORRECAO,
+    STATUS_AGUARDANDO_CONTATO,
+    STATUS_AGUARDANDO_CONFIRMACAO,
+    STATUS_AGUARDANDO_REAGENDAMENTO,
+    STATUS_AGENDADA,
+}
+
+
+async def marcacao_realizada(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Marcação realizada: RECEBIDA → AGUARDANDO_CONTATO."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status != STATUS_RECEBIDA:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Somente solicitações recebidas podem ter marcação realizada.",
+        )
+    if await _divergencias_ativas(db, solicitacao.id):
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Existem divergências não tratadas; valide a solicitação antes de marcar.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_AGUARDANDO_CONTATO
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="MARCACAO_REALIZADA",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={"statusSolicitacao": STATUS_AGUARDANDO_CONTATO},
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
+
+
+async def corrigir_validar(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    justificativa: str,
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Corrigir e Validar: PENDENTE_CORRECAO → AGUARDANDO_CONTATO."""
+    if not justificativa or not justificativa.strip():
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Justificativa é obrigatória para corrigir e validar.",
+        )
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status != STATUS_PENDENTE_CORRECAO:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Somente solicitações pendentes de correção podem ser corrigidas e validadas.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_AGUARDANDO_CONTATO
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="CORRIGIR_VALIDAR",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={
+            "statusSolicitacao": STATUS_AGUARDANDO_CONTATO,
+            "justificativa": justificativa.strip(),
+        },
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
+
+
+async def contato_efetuado(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    data_contato: str,
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Contato efetuado: AGUARDANDO_CONTATO → AGUARDANDO_CONFIRMACAO."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status != STATUS_AGUARDANDO_CONTATO:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Somente solicitações aguardando contato podem ter contato efetuado.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_AGUARDANDO_CONFIRMACAO
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="CONTATO_EFETUADO",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={
+            "statusSolicitacao": STATUS_AGUARDANDO_CONFIRMACAO,
+            "dataContato": data_contato,
+        },
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
+
+
+async def aceitar_confirmacao(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    observacao: Optional[str],
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Aceite: AGUARDANDO_CONFIRMACAO → AGENDADA."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status != STATUS_AGUARDANDO_CONFIRMACAO:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Somente solicitações aguardando confirmação podem ser aceitas.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_AGENDADA
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="ACEITAR_CONFIRMACAO",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={
+            "statusSolicitacao": STATUS_AGENDADA,
+            "observacao": observacao or "",
+        },
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
+
+
+async def recusar_confirmacao(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    observacao: Optional[str],
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Recusa: AGUARDANDO_CONFIRMACAO → AGUARDANDO_REAGENDAMENTO."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status != STATUS_AGUARDANDO_CONFIRMACAO:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Somente solicitações aguardando confirmação podem ser recusadas.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_AGUARDANDO_REAGENDAMENTO
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="RECUSAR_CONFIRMACAO",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={
+            "statusSolicitacao": STATUS_AGUARDANDO_REAGENDAMENTO,
+            "observacao": observacao or "",
+        },
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
+
+
+async def sem_resposta(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    observacao: Optional[str],
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Sem resposta: AGUARDANDO_CONFIRMACAO → AGUARDANDO_REAGENDAMENTO."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status != STATUS_AGUARDANDO_CONFIRMACAO:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Somente solicitações aguardando confirmação podem ter sem resposta.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_AGUARDANDO_REAGENDAMENTO
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="SEM_RESPOSTA",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={
+            "statusSolicitacao": STATUS_AGUARDANDO_REAGENDAMENTO,
+            "observacao": observacao or "",
+        },
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
+
+
+async def reagendado_da_fila(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Reagendado: AGUARDANDO_REAGENDAMENTO ou AGENDADA → AGUARDANDO_CONTATO."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status not in STATUS_PARA_REAGENDADO:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Somente solicitações aguardando reagendamento ou agendadas podem ser reagendadas.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_AGUARDANDO_CONTATO
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="REAGENDADO",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={"statusSolicitacao": STATUS_AGUARDANDO_CONTATO},
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
+
+
+async def cancelar_requisicao(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    motivo: str,
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Cancelar requisição: qualquer status exceto CANCELADA → RECEBIDA."""
+    if not motivo or not motivo.strip():
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Motivo é obrigatório para cancelar a requisição.",
+        )
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    if solicitacao.status == STATUS_CANCELADA:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Solicitações canceladas não podem ser canceladas novamente.",
+        )
+    status_anterior = solicitacao.status
+    solicitacao.status = STATUS_RECEBIDA
+    solicitacao.atualizado_em = _agora()
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="CANCELAR_REQUISICAO",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_anterior},
+        novos={
+            "statusSolicitacao": STATUS_RECEBIDA,
+            "motivo": motivo.strip(),
+        },
+        ip=ip,
+    )
+    return {
+        "solicitacaoId": solicitacao_id,
+        "status": solicitacao.status,
+    }
 
 
 # ---------------------------------------------------------------------------

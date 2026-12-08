@@ -241,7 +241,7 @@ export async function cancelarDaFila(
   const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
   if (!solicitacao) throw new Error('Solicitação não encontrada.');
   if (![
-    'AGUARDANDO_CONFIRMACAO', 'NAO_CONFIRMADO', 'AGUARDANDO_REAGENDAMENTO', 'AGENDADA',
+    'AGUARDANDO_CONFIRMACAO', 'AGUARDANDO_REAGENDAMENTO', 'AGENDADA',
   ].includes(solicitacao.status)) {
     throw new Error('Esta solicitação não pode ser cancelada.');
   }
@@ -292,6 +292,253 @@ export async function reagendarDaFila(
   });
   registrar('Reagendamento da fila', autor, 'NEGOCIO_CLINICO',
     `${solicitacao.protocolo}: reagendado para ${slotId}.`);
+  return clonar(solicitacao);
+}
+
+export async function marcacaoRealizada(
+  id: string,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/marcacao-realizada`, {
+      autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status !== 'RECEBIDA') {
+    throw new Error('Somente solicitações recebidas podem ter marcação realizada.');
+  }
+  solicitacao.status = 'AGUARDANDO_CONTATO';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Marcação realizada (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: 'Solicitação marcada para contato com o paciente.',
+  });
+  registrar('Marcação realizada', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: marcação realizada.`);
+  return clonar(solicitacao);
+}
+
+export async function corrigirValidar(
+  id: string,
+  justificativa: string,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/corrigir-validar`, {
+      justificativa, autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status !== 'PENDENTE_CORRECAO') {
+    throw new Error('Somente solicitações pendentes de correção podem ser corrigidas.');
+  }
+  solicitacao.status = 'AGUARDANDO_CONTATO';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Corrigir e validar (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: `Justificativa: ${justificativa.trim()}.`,
+  });
+  registrar('Corrigir e validar', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: corrigido e validado.`);
+  return clonar(solicitacao);
+}
+
+export async function contatoEfetuado(
+  id: string,
+  dataContato: string,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/contato-efetuado`, {
+      dataContato, autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status !== 'AGUARDANDO_CONTATO') {
+    throw new Error('Somente solicitações aguardando contato podem ter contato efetuado.');
+  }
+  solicitacao.status = 'AGUARDANDO_CONFIRMACAO';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Contato efetuado com o paciente (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: `Contato efetuado em ${dataContato}.`,
+  });
+  registrar('Contato efetuado', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: contato efetuado em ${dataContato}.`);
+  return clonar(solicitacao);
+}
+
+export async function aceitarConfirmacao(
+  id: string,
+  observacao: string | undefined,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/aceite`, {
+      observacao, autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status !== 'AGUARDANDO_CONFIRMACAO') {
+    throw new Error('Somente solicitações aguardando confirmação podem ser aceitas.');
+  }
+  solicitacao.status = 'AGENDADA';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Confirmação aceita pelo paciente (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: observacao ? `Observação: ${observacao}.` : 'Paciente aceitou a confirmação.',
+  });
+  registrar('Aceite da confirmação', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: confirmação aceita.`);
+  return clonar(solicitacao);
+}
+
+export async function recusarConfirmacao(
+  id: string,
+  observacao: string | undefined,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/recusa`, {
+      observacao, autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status !== 'AGUARDANDO_CONFIRMACAO') {
+    throw new Error('Somente solicitações aguardando confirmação podem ser recusadas.');
+  }
+  solicitacao.status = 'AGUARDANDO_REAGENDAMENTO';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Confirmação recusada pelo paciente (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: observacao ? `Observação: ${observacao}.` : 'Paciente recusou a confirmação.',
+  });
+  registrar('Recusa da confirmação', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: confirmação recusada.`);
+  return clonar(solicitacao);
+}
+
+export async function semResposta(
+  id: string,
+  observacao: string | undefined,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/sem-resposta`, {
+      observacao, autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status !== 'AGUARDANDO_CONFIRMACAO') {
+    throw new Error('Somente solicitações aguardando confirmação podem ter sem resposta.');
+  }
+  solicitacao.status = 'AGUARDANDO_REAGENDAMENTO';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Sem resposta do paciente (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: observacao ? `Observação: ${observacao}.` : 'Sem resposta do paciente.',
+  });
+  registrar('Sem resposta do paciente', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: sem resposta.`);
+  return clonar(solicitacao);
+}
+
+export async function reagendadoDaFila(
+  id: string,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/reagendado`, {
+      autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status !== 'AGUARDANDO_REAGENDAMENTO'
+    && solicitacao.status !== 'AGENDADA') {
+    throw new Error('Somente solicitações aguardando reagendamento ou agendadas podem ser reagendadas.');
+  }
+  solicitacao.status = 'AGUARDANDO_CONTATO';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Reagendado (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: 'Solicitação reagendada para novo contato.',
+  });
+  registrar('Reagendado', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: reagendado para novo contato.`);
+  return clonar(solicitacao);
+}
+
+export async function cancelarRequisicao(
+  id: string,
+  motivo: string,
+  autor: string,
+): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/cancelar-requisicao`, {
+      motivo, autor,
+    });
+    return data;
+  }
+  await pausa();
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  if (solicitacao.status === 'CANCELADA') {
+    throw new Error('Solicitações canceladas não podem ser canceladas novamente.');
+  }
+  solicitacao.status = 'RECEBIDA';
+  solicitacao.historico.push({
+    id: `hist-${crypto.randomUUID()}`,
+    em: agoraIso(),
+    acao: 'Requisição cancelada (da fila)',
+    autor,
+    categoria: 'NEGOCIO_CLINICO',
+    detalhes: `Motivo: ${motivo.trim()}.`,
+  });
+  registrar('Cancelar requisição', autor, 'NEGOCIO_CLINICO',
+    `${solicitacao.protocolo}: requisição cancelada.`);
   return clonar(solicitacao);
 }
 

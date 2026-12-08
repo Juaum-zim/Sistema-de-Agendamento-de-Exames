@@ -27,8 +27,7 @@ export type StatusSolicitacao =
   | 'AGUARDANDO_CONFIRMACAO'
   | 'AGUARDANDO_REAGENDAMENTO'
   | 'AGENDADA'
-  | 'CANCELADA'
-  | 'NAO_CONFIRMADO';
+  | 'CANCELADA';
 
 export const ROTULOS_STATUS: Record<StatusSolicitacao, string> = {
   RECEBIDA: 'Solicitação recebida',
@@ -38,7 +37,6 @@ export const ROTULOS_STATUS: Record<StatusSolicitacao, string> = {
   AGUARDANDO_REAGENDAMENTO: 'Aguardando reagendamento',
   AGENDADA: 'Agendado',
   CANCELADA: 'Cancelado',
-  NAO_CONFIRMADO: 'Não confirmado',
 };
 
 export type ResultadoContato = 'ACEITE' | 'RECUSA' | 'SEM_RESPOSTA';

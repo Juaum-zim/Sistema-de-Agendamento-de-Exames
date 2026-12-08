@@ -102,38 +102,86 @@
               <td v-if="visivel('tempo')" class="px-3 py-3 text-gray-600">{{ formatarDuracao(horasDesde(solicitacao.recebidaEm)) }}</td>
               <td v-if="visivel('divergencias')" class="px-3 py-3"><DivergenciaBadge :quantidade="solicitacao.divergencias.filter((item) => !item.tratada).length" /></td>
               <td v-if="visivel('acao')" class="px-3 py-3">
-                <div class="flex items-center gap-1">
+                <div class="flex flex-wrap items-center gap-1">
                   <button
                     v-if="solicitacao.status === 'RECEBIDA' && podeEditar"
                     type="button"
-                    @click.stop="agendarDaFila(solicitacao)"
+                    @click.stop="abrirModalAcao('marcacaoRealizada', solicitacao)"
                     class="text-xs bg-paper-success hover:bg-paper-success-hover text-white px-2 py-1 rounded"
-                    title="Agendar solicitação"
+                    title="Marcação realizada"
                   >
-                    Agendar
+                    Marcação realizada
                   </button>
                   <button
-                    v-if="podeEditar && (
-                      solicitacao.status === 'AGUARDANDO_CONFIRMACAO' ||
-                      solicitacao.status === 'NAO_CONFIRMADO' ||
-                      solicitacao.status === 'AGUARDANDO_REAGENDAMENTO' ||
-                      solicitacao.status === 'AGENDADA'
-                    )"
+                    v-if="solicitacao.status === 'PENDENTE_CORRECAO' && podeEditar"
                     type="button"
-                    @click.stop="cancelarDaFila(solicitacao)"
-                    class="text-xs bg-paper-danger hover:bg-paper-danger-hover text-white px-2 py-1 rounded"
-                    title="Cancelar agendamento"
+                    @click.stop="abrirModalAcao('corrigirValidar', solicitacao)"
+                    class="text-xs bg-paper-warning hover:bg-paper-warning-hover text-white px-2 py-1 rounded"
+                    title="Corrigir e validar"
                   >
-                    Cancelar
+                    Corrigir e validar
+                  </button>
+                  <button
+                    v-if="solicitacao.status === 'AGUARDANDO_CONTATO' && podeEditar"
+                    type="button"
+                    @click.stop="abrirModalAcao('contatoEfetuado', solicitacao)"
+                    class="text-xs bg-indigo-600 hover:bg-indigo-700 text-white px-2 py-1 rounded"
+                    title="Contato efetuado"
+                  >
+                    Contato efetuado
+                  </button>
+                  <template v-if="solicitacao.status === 'AGUARDANDO_CONFIRMACAO' && podeEditar">
+                    <button
+                      type="button"
+                      @click.stop="abrirModalAcao('aceiteConfirmacao', solicitacao)"
+                      class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded"
+                      title="Aceite"
+                    >
+                      Aceite
+                    </button>
+                    <button
+                      type="button"
+                      @click.stop="abrirModalAcao('recusaConfirmacao', solicitacao)"
+                      class="text-xs bg-paper-danger hover:bg-paper-danger-hover text-white px-2 py-1 rounded"
+                      title="Recusa"
+                    >
+                      Recusa
+                    </button>
+                    <button
+                      type="button"
+                      @click.stop="abrirModalAcao('semResposta', solicitacao)"
+                      class="text-xs bg-paper-secondary hover:bg-paper-secondary-hover text-white px-2 py-1 rounded"
+                      title="Sem resposta"
+                    >
+                      Sem resposta
+                    </button>
+                  </template>
+                  <button
+                    v-if="solicitacao.status === 'AGUARDANDO_REAGENDAMENTO' && podeEditar"
+                    type="button"
+                    @click.stop="abrirModalAcao('reagendado', solicitacao)"
+                    class="text-xs bg-paper-warning hover:bg-paper-warning-hover text-white px-2 py-1 rounded"
+                    title="Reagendado"
+                  >
+                    Reagendado
                   </button>
                   <button
                     v-if="solicitacao.status === 'AGENDADA' && podeEditar"
                     type="button"
-                    @click.stop="reagendarDaFila(solicitacao)"
+                    @click.stop="abrirModalAcao('reagendado', solicitacao)"
                     class="text-xs bg-paper-warning hover:bg-paper-warning-hover text-white px-2 py-1 rounded"
-                    title="Reagendar"
+                    title="Reagendado"
                   >
-                    Reagendar
+                    Reagendado
+                  </button>
+                  <button
+                    v-if="podeEditar && solicitacao.status !== 'CANCELADA'"
+                    type="button"
+                    @click.stop="abrirModalAcao('cancelarRequisicao', solicitacao)"
+                    class="text-xs bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded"
+                    title="Cancelar requisição"
+                  >
+                    Cancelar
                   </button>
                 </div>
               </td>
@@ -168,6 +216,30 @@
       @validar="validar"
       @contato="contatar"
     />
+
+    <Modal :show="modalFila !== null" @close="fecharModalAcao">
+      <template #header>
+        <h2>{{ modalFila?.titulo }}</h2>
+      </template>
+      <p>{{ modalFila?.mensagem }}</p>
+      <div v-if="modalFila && (modalFila.exigirJustificativa || modalFila.exigirDataContato)" class="mt-4">
+        <label class="block text-sm font-medium text-gray-700" :for="'campo-acoes-fila'">
+          {{ modalFila.exigirDataContato ? 'Data do contato' : 'Justificativa' }}
+        </label>
+        <input
+          id="campo-acoes-fila"
+          v-model="respostaModal"
+          type="text"
+          class="form-control mt-1"
+          :placeholder="modalFila.exigirDataContato ? 'Data e hora do contato' : 'Descreva a justificativa'"
+          :disabled="enviandoModal"
+        />
+      </div>
+      <template #footer>
+        <Button variant="secondary" :disabled="enviandoModal" @click="fecharModalAcao">Voltar</Button>
+        <Button variant="primary" :disabled="enviandoModal || !modalValido" @click="confirmarModalAcao">{{ modalFila?.rotuloConfirmar }}</Button>
+      </template>
+    </Modal>
   </div>
 </template>
 
@@ -180,6 +252,7 @@ import ColumnMenu from '../components/ColumnMenu.vue';
 import DivergenciaBadge from '../components/DivergenciaBadge.vue';
 import FilterBar from '../components/FilterBar.vue';
 import LoadingIndicator from '../components/LoadingIndicator.vue';
+import Modal from '../components/Modal.vue';
 import PriorityBadge from '../components/PriorityBadge.vue';
 import SolicitacaoDrawer from '../components/SolicitacaoDrawer.vue';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -289,28 +362,236 @@ async function contatar(resultado: ResultadoContato, observacao: string): Promis
   if (!store.erro) toast.info('Contato registrado no histórico.');
 }
 
-/** Ações individuais da coluna "Ação" da fila. */
-async function agendarDaFila(solicitacao: Solicitacao): Promise<void> {
-  store.selecionada = solicitacao;
-  const slotId = window.prompt('Informe o ID da vaga (slot) para agendar:');
-  if (!slotId) return;
-  await store.agendarDaFila(slotId);
+// ---- Modal de ação da coluna "Ação" (fluxo por status) ----
+
+type AcaoFila =
+  | 'marcacaoRealizada'
+  | 'corrigirValidar'
+  | 'contatoEfetuado'
+  | 'aceiteConfirmacao'
+  | 'recusaConfirmacao'
+  | 'semResposta'
+  | 'reagendado'
+  | 'cancelarRequisicao';
+
+interface EstadoModalFila {
+  tipo: AcaoFila;
+  solicitacao: Solicitacao;
+  titulo: string;
+  mensagem: string;
+  exigirJustificativa?: boolean;
+  exigirDataContato?: boolean;
+  rotuloConfirmar: string;
 }
 
-async function cancelarDaFila(solicitacao: Solicitacao): Promise<void> {
-  store.selecionada = solicitacao;
-  const justificativa = window.prompt('Informe a justificativa para o cancelamento:');
-  if (!justificativa || !justificativa.trim()) return;
-  await store.cancelarDaFila(justificativa.trim());
+interface ConfigModalFila {
+  titulo: string;
+  mensagem: string;
+  rotuloConfirmar: string;
+  exigirJustificativa?: boolean;
+  exigirDataContato?: boolean;
 }
 
-async function reagendarDaFila(solicitacao: Solicitacao): Promise<void> {
-  store.selecionada = solicitacao;
-  const slotId = window.prompt('Informe o ID da nova vaga (slot) para reagendar:');
-  if (!slotId) return;
-  const justificativa = window.prompt('Informe a justificativa para o reagendamento:');
-  if (!justificativa || !justificativa.trim()) return;
-  await store.reagendarDaFila(slotId, justificativa.trim());
+const CONFIG_MODAL: Record<AcaoFila, ConfigModalFila> = {
+  marcacaoRealizada: {
+    titulo: 'Confirmar marcação realizada',
+    mensagem: 'A marcação realizada registra a tentativa de contato do paciente. O status passa a aguardar confirmação.',
+    rotuloConfirmar: 'Confirmar marcação',
+  },
+  corrigirValidar: {
+    titulo: 'Corrigir e validar',
+    mensagem: 'A solicitação retornou com divergências de dados. Informe a justificativa da correção.',
+    rotuloConfirmar: 'Corrigir e validar',
+    exigirJustificativa: true,
+  },
+  contatoEfetuado: {
+    titulo: 'Contato efetuado',
+    mensagem: 'Informe quando o contato com o paciente foi realizado.',
+    rotuloConfirmar: 'Registrar contato',
+    exigirDataContato: true,
+  },
+  aceiteConfirmacao: {
+    titulo: 'Aceite da confirmação',
+    mensagem: 'O paciente aceitou a data/hora de marcação; a solicitação é então agendada.',
+    rotuloConfirmar: 'Confirmar aceite',
+  },
+  recusaConfirmacao: {
+    titulo: 'Recusa da confirmação',
+    mensagem: 'O paciente recusou a data/hora de marcação; a solicitação volta a aguardar reagendamento.',
+    rotuloConfirmar: 'Confirmar recusa',
+  },
+  semResposta: {
+    titulo: 'Sem resposta',
+    mensagem: 'Nenhum contato foi possível realizar com o paciente.',
+    rotuloConfirmar: 'Registrar sem resposta',
+  },
+  reagendado: {
+    titulo: 'Reagendamento',
+    mensagem: 'O paciente foi reagendado; o contato com o paciente voltará a ser registrado.',
+    rotuloConfirmar: 'Confirmar reagendamento',
+  },
+  cancelarRequisicao: {
+    titulo: 'Cancelar requisição',
+    mensagem: 'Cancela a solicitação atual (exceto canceladas) e devolve o fluxo para recebida.',
+    rotuloConfirmar: 'Cancelar requisição',
+    exigirJustificativa: true,
+  },
+};
+
+const modalFila = ref<EstadoModalFila | null>(null);
+const respostaModal = ref('');
+const enviandoModal = ref(false);
+
+const modalValido = computed((): boolean => {
+  const modal = modalFila.value;
+  if (!modal) return false;
+  if (modal.exigirJustificativa || modal.exigirDataContato) {
+    return respostaModal.value.trim().length > 0;
+  }
+  return true;
+});
+
+function abrirModalAcao(tipo: AcaoFila, solicitacao: Solicitacao): void {
+  const config = CONFIG_MODAL[tipo];
+  modalFila.value = {
+    tipo,
+    solicitacao,
+    titulo: config.titulo,
+    mensagem: config.mensagem,
+    exigirJustificativa: config.exigirJustificativa,
+    exigirDataContato: config.exigirDataContato,
+    rotuloConfirmar: config.rotuloConfirmar,
+  };
+  respostaModal.value = '';
+}
+
+function fecharModalAcao(): void {
+  modalFila.value = null;
+  respostaModal.value = '';
+}
+
+function descricaoToast(modal: EstadoModalFila): string {
+  const protocolo = modal.solicitacao.protocolo;
+  switch (modal.tipo) {
+    case 'marcacaoRealizada':
+      return `Marcação realizada: ${protocolo}`;
+    case 'corrigirValidar':
+      return `Corrigir e validar: ${protocolo}`;
+    case 'contatoEfetuado':
+      return `Contato efetuado: ${protocolo}`;
+    case 'aceiteConfirmacao':
+      return `Aceite registrado: ${protocolo}`;
+    case 'recusaConfirmacao':
+      return `Recusa registrada: ${protocolo}`;
+    case 'semResposta':
+      return `Sem resposta: ${protocolo}`;
+    case 'reagendado':
+      return `Reagendamento confirmado: ${protocolo}`;
+    case 'cancelarRequisicao':
+      return `Requisição cancelada: ${protocolo}`;
+  }
+}
+
+function criarAcaoDesfazer(modal: EstadoModalFila): () => Promise<void> {
+  switch (modal.tipo) {
+    case 'marcacaoRealizada':
+      // Reversão direta: cancelar a requisição devolve a solicitação ao fluxo RECEBIDA.
+      return async () => {
+        await store.cancelarRequisicao('Desfazer marcação realizada');
+      };
+    default:
+      // Demais transições alteram apenas o status: re-sincroniza fila e solicitação.
+      return async () => {
+        await Promise.all([store.carregar(), store.abrir(modal.solicitacao.id)]);
+      };
+  }
+}
+
+async function confirmarModalAcao(): Promise<void> {
+  const modal = modalFila.value;
+  if (!modal || enviandoModal.value) return;
+  enviandoModal.value = true;
+  try {
+    switch (modal.tipo) {
+      case 'marcacaoRealizada':
+        await store.marcacaoRealizada();
+        break;
+      case 'corrigirValidar':
+        await store.corrigirValidar(respostaModal.value.trim());
+        break;
+      case 'contatoEfetuado':
+        await store.contatoEfetuado(respostaModal.value.trim());
+        break;
+      case 'aceiteConfirmacao':
+        await store.aceitarConfirmacao(respostaModal.value.trim() || undefined);
+        break;
+      case 'recusaConfirmacao':
+        await store.recusarConfirmacao(respostaModal.value.trim() || undefined);
+        break;
+      case 'semResposta':
+        await store.semResposta(respostaModal.value.trim() || undefined);
+        break;
+      case 'reagendado':
+        await store.reagendado();
+        break;
+      case 'cancelarRequisicao':
+        await store.cancelarRequisicao(respostaModal.value.trim());
+        break;
+    }
+    if (store.erro) {
+      fecharModalAcao();
+      toast.error(store.erro);
+      return;
+    }
+    fecharModalAcao();
+    mostrarToastComDesfazer(descricaoToast(modal), criarAcaoDesfazer(modal));
+  } finally {
+    enviandoModal.value = false;
+  }
+}
+
+// ---- Toast com ação de desfazer (visível por 4 segundos) ----
+
+const TOAST_DESFAZER_TIMEOUT_MS = 4000;
+
+let desfazerTimer: number | null = null;
+let acaoDesfazer: (() => Promise<void>) | null = null;
+let idToastDesfazer: string | number | null = null;
+
+function mostrarToastComDesfazer(descricao: string, acao: () => Promise<void>): void {
+  if (idToastDesfazer !== null) {
+    toast.dismiss(idToastDesfazer);
+  }
+  acaoDesfazer = acao;
+  const id = toast(descricao, {
+    timeout: TOAST_DESFAZER_TIMEOUT_MS,
+    closeOnClick: false,
+    pauseOnHover: true,
+    onClick: () => {
+      desfazerUltimaAcao();
+    },
+  });
+  idToastDesfazer = id;
+  if (desfazerTimer) {
+    window.clearTimeout(desfazerTimer);
+  }
+  desfazerTimer = window.setTimeout(() => {
+    desfazerTimer = null;
+    acaoDesfazer = null;
+    idToastDesfazer = null;
+    toast.dismiss(id);
+  }, TOAST_DESFAZER_TIMEOUT_MS);
+}
+
+function desfazerUltimaAcao(): void {
+  if (!acaoDesfazer) return;
+  const acao = acaoDesfazer;
+  acaoDesfazer = null;
+  if (desfazerTimer) {
+    window.clearTimeout(desfazerTimer);
+    desfazerTimer = null;
+  }
+  void acao();
 }
 </script>
 

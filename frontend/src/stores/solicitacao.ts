@@ -114,92 +114,63 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
     }
   }
 
-  async function marcacaoRealizada(): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
+  /**
+   * Executa uma ação da fila para a solicitação informada e recarrega a lista
+   * (e o painel lateral, se estiver aberto). Retorna `true` em caso de sucesso.
+   */
+  async function executarAcaoFila(id: string, acao: () => Promise<unknown>): Promise<boolean> {
+    erro.value = '';
     try {
-      await sae.marcacaoRealizada(selecionada.value.id, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
+      await acao();
+      await carregar();
+      if (selecionada.value?.id === id) {
+        await abrir(id);
+      }
+      return true;
     } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível realizar a marcação.';
+      erro.value = e instanceof Error ? e.message : 'Não foi possível concluir a ação.';
+      return false;
     }
   }
 
-  async function corrigirValidar(justificativa: string): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.corrigirValidar(selecionada.value.id, justificativa, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível corrigir e validar.';
-    }
+  function autorAtual(): string {
+    return useAuthStore().user?.displayName?.[0] ?? 'Operador';
   }
 
-  async function contatoEfetuado(dataContato: string): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.contatoEfetuado(selecionada.value.id, dataContato, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível registrar o contato.';
-    }
+  function marcacaoRealizada(id: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.marcacaoRealizada(id, autorAtual()));
   }
 
-  async function aceitarConfirmacao(observacao?: string): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.aceitarConfirmacao(selecionada.value.id, observacao, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível aceitar a confirmação.';
-    }
+  function corrigirValidar(id: string, justificativa: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.corrigirValidar(id, justificativa, autorAtual()));
   }
 
-  async function recusarConfirmacao(observacao?: string): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.recusarConfirmacao(selecionada.value.id, observacao, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível registrar a recusa.';
-    }
+  function contatoEfetuado(id: string, dataContato: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.contatoEfetuado(id, dataContato, autorAtual()));
   }
 
-  async function semResposta(observacao?: string): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.semResposta(selecionada.value.id, observacao, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível registrar sem resposta.';
-    }
+  function aceitarConfirmacao(id: string, observacao?: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.aceitarConfirmacao(id, observacao, autorAtual()));
   }
 
-  async function reagendado(): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.reagendadoDaFila(selecionada.value.id, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível reagendar.';
-    }
+  function recusarConfirmacao(id: string, observacao?: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.recusarConfirmacao(id, observacao, autorAtual()));
   }
 
-  async function cancelarRequisicao(motivo: string): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.cancelarRequisicao(selecionada.value.id, motivo, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível cancelar a requisição.';
-    }
+  function semResposta(id: string, observacao?: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.semResposta(id, observacao, autorAtual()));
+  }
+
+  function reagendado(id: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.reagendadoDaFila(id, autorAtual()));
+  }
+
+  function cancelarRequisicao(id: string, motivo: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.cancelarRequisicao(id, motivo, autorAtual()));
+  }
+
+  function desfazerAcao(id: string): Promise<boolean> {
+    return executarAcaoFila(id, () => sae.desfazerAcaoFila(id, autorAtual()));
   }
 
   return {
@@ -227,5 +198,6 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
     semResposta,
     reagendado,
     cancelarRequisicao,
+    desfazerAcao,
   };
 });

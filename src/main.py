@@ -120,6 +120,7 @@ app.include_router(integracoes.router)
 # Gestão de agendamentos (JWT no roteador + RBAC no backend).
 app.include_router(agendamentos.router)
 app.include_router(agendamentos.solicitacoes_router)
+app.include_router(agendamentos.fila_router)
 
 @app.get("/{full_path:path}")
 async def serve_frontend(full_path: str):

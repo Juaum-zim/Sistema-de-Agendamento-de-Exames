@@ -6,19 +6,15 @@ reforçam RBAC no backend. O grupo `GLO-SEC-HCPE-SETISD` do usuário mock
 `admin/admin` tem acesso equivalente a ADMIN_TI em todas as rotas.
 """
 
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import AliasChoices, BaseModel, Field
-from sqlalchemy import select
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.auth import auth_handler
 from ..controllers import agendamento_controller as controller
 from ..dependencies import get_slot_provider
-from ..helpers.string_helper import parse_datetime
-from ..models.forms_integration import Solicitacao
 from ..providers.interfaces.slot_provider_interface import SlotProviderInterface
 from ..resources.database import get_app_db_session
 
@@ -81,6 +77,11 @@ router = APIRouter(
 solicitacoes_router = APIRouter(
     prefix="/api/solicitacoes",
     tags=["Agendamentos — Solicitações"],
+    dependencies=[Depends(auth_handler.decode_token)],
+)
+fila_router = APIRouter(
+    prefix="/api",
+    tags=["Fila de Marcação"],
     dependencies=[Depends(auth_handler.decode_token)],
 )
 
@@ -174,6 +175,22 @@ class CorrigirValidarPayload(BaseModel):
 
     justificativa: str = Field(min_length=1)
     autor: str = Field(min_length=1)
+
+
+class DesfazerAcaoPayload(BaseModel):
+    """Desfazer a última ação da fila."""
+
+    autor: str = Field(min_length=1)
+
+
+@solicitacoes_router.get("/{solicitacao_id}")
+async def obter_solicitacao(
+    solicitacao_id: str,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_leitura),
+):
+    """Retorna o detalhe completo de uma solicitação."""
+    return await controller.obter_solicitacao(db, solicitacao_id=solicitacao_id)
 
 
 @solicitacoes_router.post("/{solicitacao_id}/validacao")
@@ -417,30 +434,43 @@ async def cancelar_requisicao(
     )
 
 
-@router.get("/fila")
+@solicitacoes_router.post("/{solicitacao_id}/desfazer")
+async def desfazer_acao(
+    solicitacao_id: str,
+    payload: DesfazerAcaoPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_escrita),
+):
+    """Desfaz a última ação registrada para a solicitação."""
+    return await controller.desfazer_ultima_acao(
+        db,
+        solicitacao_id=solicitacao_id,
+        autor=payload.autor,
+        ip=_ip(request),
+    )
+
+
+@fila_router.get("/fila")
 async def listar_fila(
     db: AsyncSession = Depends(get_app_db_session),
     current_user: dict = Depends(verificar_leitura),
+    busca: Optional[str] = Query(None),
+    status_filtro: Optional[str] = Query(None, alias="status"),
+    tipoExame: Optional[str] = Query(None),
+    unidadeSolicitante: Optional[str] = Query(None),
+    periodo: Optional[str] = Query(None),
+    pagina: int = Query(1, ge=1),
+    porPagina: int = Query(20, ge=1, le=500),
 ):
-    """Lista a fila de marcação."""
-    solicitacoes = await db.scalars(
-        select(Solicitacao).where(
-            Solicitacao.deleted_at.is_(None),
-        )
-        .order_by(Solicitacao.pontuacao.desc(), Solicitacao.recebida_em)
+    """Lista a fila de marcação de forma paginada."""
+    return await controller.listar_fila(
+        db,
+        busca=busca,
+        status_filtro=status_filtro,
+        tipo_exame=tipoExame,
+        unidade_solicitante=unidadeSolicitante,
+        periodo=periodo,
+        pagina=pagina,
+        por_pagina=porPagina,
     )
-    return [
-        {
-            "id": s.id,
-            "protocolo": s.protocolo,
-            "prontuario": s.prontuario,
-            "pacienteNome": s.paciente_nome,
-            "setorSolicitante": s.setor_solicitante,
-            "exame": s.exame,
-            "status": s.status,
-            "pontuacao": s.pontuacao,
-            "prioridade": s.prioridade,
-            "recebidaEm": para_iso(s.recebida_em),
-        }
-        for s in solicitacoes.all()
-    ]

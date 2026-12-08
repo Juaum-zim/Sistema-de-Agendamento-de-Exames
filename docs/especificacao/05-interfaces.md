@@ -159,10 +159,20 @@ Todos os endpoints abaixo exigem JWT no `APIRouter` e RBAC no backend. Grupos/pe
 | `POST` | `/api/agendamentos/{id}/cancelar` | Escrita | Corpo `{ justificativa, autor }`; justificativa obrigatória; aceita `ATIVO` ou `PROPOSTO`; proposta cancelada devolve a solicitação para `AGUARDANDO_REAGENDAMENTO`, agendamento ativo cancelado para `CANCELADA`. |
 | `POST` | `/api/solicitacoes/{id}/validacao` | Escrita | Corpo `{ justificativas?: Record<string,string> }`; trata divergências ativas e muda o status para `AGUARDANDO_CONTATO`. |
 | `POST` | `/api/solicitacoes/{id}/contatos` | Escrita | Corpo `{ canal, resultado, observacao?, operador }`; `resultado` em `ACEITE`, `RECUSA` ou `SEM_RESPOSTA`; `201`. |
-| `GET` | `/api/fila` | Leitura | Lista a fila de marcação com status de todas as solicitações; aplica automaticamente a verificação de não confirmação (24h em `AGUARDANDO_CONFIRMACAO` → `NAO_CONFIRMADO`). |
+| `GET` | `/api/fila` | Leitura | Lista a fila de marcação paginada (`{ itens, total, pagina, porPagina, totalPaginas }`), com os filtros `busca`, `status`, `tipoExame`, `unidadeSolicitante` e `periodo`. |
+| `GET` | `/api/solicitacoes/{id}` | Leitura | Detalhe da solicitação com exames, divergências, alertas, contatos e histórico de auditoria. |
 | `POST` | `/api/solicitacoes/{id}/agendar` | Escrita | Corpo `{ slotId, autor }`; efetiva o agendamento a partir da fila (solicitação `RECEBIDA` → `AGUARDANDO_CONTATO`, cria agendamento `ATIVO`). |
-| `POST` | `/api/solicitacoes/{id}/cancelar` | Escrita | Corpo `{ justificativa, autor }`; cancela o agendamento e devolve a solicitação para `RECEBIDA` (aceita `AGUARDANDO_CONFIRMACAO`, `NAO_CONFIRMADO`, `AGUARDANDO_REAGENDAMENTO`, `AGENDADA`). |
+| `POST` | `/api/solicitacoes/{id}/cancelar` | Escrita | Corpo `{ justificativa, autor }`; cancela o agendamento e devolve a solicitação para `RECEBIDA` (aceita `AGUARDANDO_CONFIRMACAO`, `AGUARDANDO_REAGENDAMENTO`, `AGENDADA`). |
 | `POST` | `/api/solicitacoes/{id}/reagendar` | Escrita | Corpo `{ slotId, justificativa, autor }`; reagenda mantendo o status `AGENDADA`. |
+| `POST` | `/api/solicitacoes/{id}/marcacao-realizada` | Escrita | Corpo `{ autor }`; `RECEBIDA` → `AGUARDANDO_CONTATO`. |
+| `POST` | `/api/solicitacoes/{id}/corrigir-validar` | Escrita | Corpo `{ justificativa, autor }`; `PENDENTE_CORRECAO` → `AGUARDANDO_CONTATO`. |
+| `POST` | `/api/solicitacoes/{id}/contato-efetuado` | Escrita | Corpo `{ dataContato, autor }`; `AGUARDANDO_CONTATO` → `AGUARDANDO_CONFIRMACAO`. |
+| `POST` | `/api/solicitacoes/{id}/aceite` | Escrita | Corpo `{ observacao?, autor }`; `AGUARDANDO_CONFIRMACAO` → `AGENDADA`. |
+| `POST` | `/api/solicitacoes/{id}/recusa` | Escrita | Corpo `{ observacao?, autor }`; `AGUARDANDO_CONFIRMACAO` → `AGUARDANDO_REAGENDAMENTO`. |
+| `POST` | `/api/solicitacoes/{id}/sem-resposta` | Escrita | Corpo `{ observacao?, autor }`; `AGUARDANDO_CONFIRMACAO` → `AGUARDANDO_REAGENDAMENTO`. |
+| `POST` | `/api/solicitacoes/{id}/reagendado` | Escrita | Corpo `{ autor }`; `AGUARDANDO_REAGENDAMENTO` ou `AGENDADA` → `AGUARDANDO_CONTATO`. |
+| `POST` | `/api/solicitacoes/{id}/cancelar-requisicao` | Escrita | Corpo `{ motivo, autor }`; qualquer status exceto `CANCELADA` → `RECEBIDA`, cancelando o agendamento associado. |
+| `POST` | `/api/solicitacoes/{id}/desfazer` | Escrita | Corpo `{ autor }`; restaura o status anterior à última ação registrada na auditoria e registra a ação de desfazer. |
 | `GET` | `/api/admin/agenda/slots?de=&ate=&unidade=&codigoExame=` | `CHEFIA` / `AREA_GESTORA` / `ADMIN_TI` / `GLO-SEC-HCPE-SETISD` | Lista vagas locais para gestão. |
 | `POST` | `/api/admin/agenda/slots` | Idem | Cria vaga local; `201`; auditoria `CONFIGURACAO`. Aceita `situacao` ou `status`. |
 | `PATCH` | `/api/admin/agenda/slots/{id}` | Idem | Ajusta capacidade, situação, horário, unidade ou exame; auditoria `CONFIGURACAO`. |
@@ -173,18 +183,19 @@ Pré-condições de agendamento/remarcação: solicitação em `AGUARDANDO_CONTA
 
 ### Regras da coluna "Ação" na Fila de Marcação (operador)
 
+As ações são exibidas apenas quando relevantes para o status, tanto na coluna "Ação" quanto no painel lateral da solicitação. Toda ação bem-sucedida exibe um toast com botão **Desfazer** (visível por 4 s), que restaura o estado anterior.
+
 | Status da solicitação | Ações disponíveis |
 |---|---|
-| `RECEBIDA` | Agendar |
-| `PENDENTE_CORRECAO` | Nenhuma (não exibir opção de agendar) |
-| `AGUARDANDO_CONTATO` | Nenhuma (contato em andamento) |
-| `AGUARDANDO_CONFIRMACAO` | Cancelar |
-| `NAO_CONFIRMADO` (após 24h em `AGUARDANDO_CONFIRMACAO`) | Cancelar |
-| `AGUARDANDO_REAGENDAMENTO` | Agendar ou Cancelar |
-| `AGENDADA` | Reagendar ou Cancelar |
-| `CANCELADA` / `CONCLUIDO` | Nenhuma (aparecem apenas por filtro) |
+| `RECEBIDA` | Marcação realizada (→ `AGUARDANDO_CONTATO`) |
+| `PENDENTE_CORRECAO` | Corrigir e validar, com descrição obrigatória (→ `AGUARDANDO_CONTATO`) |
+| `AGUARDANDO_CONTATO` | Contato efetuado, com data do contato (padrão: hoje) (→ `AGUARDANDO_CONFIRMACAO`) |
+| `AGUARDANDO_CONFIRMACAO` | Aceite (→ `AGENDADA`), Recusa ou Sem resposta (→ `AGUARDANDO_REAGENDAMENTO`), com observação opcional |
+| `AGUARDANDO_REAGENDAMENTO` | Reagendado (→ `AGUARDANDO_CONTATO`) |
+| `AGENDADA` | Reagendado (→ `AGUARDANDO_CONTATO`) |
+| `CANCELADA` | Nenhuma |
 
-Abrir a solicitação é feito clicando na linha, não pela coluna "Ação".
+Em todos os casos acima (exceto `CANCELADA`) há também **Cancelar requisição**, com motivo obrigatório e uma segunda confirmação. Abrir a solicitação é feito clicando na linha, não pela coluna "Ação".
 
 A sugestão ordena por score `0..100`: prioridade (`35`), vagas (`15`), compatibilidade (`20`), tempo de espera (`20`) e distância (`10`, neutro quando indisponível). Filtros duros (capacidade, prazo, compatibilidade e conflito) não são ponderados — uma sugestão que viola algum deles nunca é devolvida.
 

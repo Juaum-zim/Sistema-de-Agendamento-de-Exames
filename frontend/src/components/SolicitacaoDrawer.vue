@@ -82,27 +82,8 @@
           </section>
 
           <section v-if="podeEditar" class="rounded-lg bg-white p-5 shadow-paper">
-            <h3 class="mb-4 font-semibold text-paper-text">Ações do operador (assinatura eletrônica)</h3>
-            <div class="space-y-4">
-              <div>
-                <label class="form-label" for="justificativa">Justificativa da validação</label>
-                <textarea id="justificativa" v-model="justificativa" class="form-control" rows="2" placeholder="Obrigatória quando houver divergência pendente"></textarea>
-                <Button variant="primary" class="mt-2" :loading="ocupado" @click="emit('validar', justificativa)">Corrigir e validar</Button>
-              </div>
-
-              <div class="border-t border-gray-100 pt-4">
-                <label class="form-label" for="resultado-contato">Retorno do contato com o paciente</label>
-                <div class="flex flex-col gap-2 md:flex-row">
-                  <select id="resultado-contato" v-model="resultado" class="form-control">
-                    <option value="ACEITE">Aceite</option>
-                    <option value="RECUSA">Recusa</option>
-                    <option value="SEM_RESPOSTA">Sem resposta</option>
-                  </select>
-                  <input v-model="observacao" class="form-control" placeholder="Observação do contato" />
-                  <Button variant="info" :loading="ocupado" @click="emit('contato', resultado, observacao)">Registrar contato</Button>
-                </div>
-              </div>
-            </div>
+            <h3 class="mb-4 font-semibold text-paper-text">Ações do operador</h3>
+            <AcoesFila :solicitacao="solicitacao" :pode-editar="podeEditar" />
           </section>
 
           <section class="rounded-lg bg-white p-5 shadow-paper">
@@ -116,15 +97,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { XMarkIcon } from '@heroicons/vue/24/outline';
-import Button from './Button.vue';
+import AcoesFila from './AcoesFila.vue';
 import DivergenciaBadge from './DivergenciaBadge.vue';
 import HistoryTimeline from './HistoryTimeline.vue';
 import PriorityBadge from './PriorityBadge.vue';
 import StatusBadge from './StatusBadge.vue';
 import { formatarDataHora } from '../utils/format';
-import type { ResultadoContato, Solicitacao } from '../types/sae';
+import type { Solicitacao } from '../types/sae';
 
 const props = defineProps<{ solicitacao: Solicitacao | null; podeEditar: boolean; erro?: string; ocupado?: boolean }>();
 
@@ -132,19 +113,5 @@ const props = defineProps<{ solicitacao: Solicitacao | null; podeEditar: boolean
 const divergenciasPendentes = computed(() =>
   props.solicitacao?.divergencias.filter((divergencia) => !divergencia.tratada) ?? []);
 
-const emit = defineEmits<{
-  (e: 'close'): void;
-  (e: 'validar', justificativa: string): void;
-  (e: 'contato', resultado: ResultadoContato, observacao: string): void;
-}>();
-
-const justificativa = ref('');
-const observacao = ref('');
-const resultado = ref<ResultadoContato>('ACEITE');
-
-watch(() => props.solicitacao?.id, () => {
-  justificativa.value = '';
-  observacao.value = '';
-  resultado.value = 'ACEITE';
-}, { immediate: true });
+const emit = defineEmits<{ (e: 'close'): void }>();
 </script>

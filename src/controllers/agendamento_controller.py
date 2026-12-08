@@ -27,7 +27,12 @@ from ..helpers.crypto_helper import to_dict_seguro
 from ..helpers.string_helper import parse_datetime
 from ..models.agendamento import AgendaSlot, Agendamento, ContatoPaciente, PacienteEndereco
 from ..models.audit_log import AuditLog
-from ..models.forms_integration import Divergencia, Solicitacao
+from ..models.forms_integration import (
+    Alerta,
+    Divergencia,
+    Solicitacao,
+    SolicitacaoItemExame,
+)
 from ..providers.interfaces.distance_provider_interface import DistanceProviderInterface
 from ..providers.interfaces.slot_provider_interface import SlotProviderInterface
 from ..providers.implementations.slot_provider import (
@@ -970,6 +975,10 @@ async def corrigir_validar(
             "Somente solicitações pendentes de correção podem ser corrigidas e validadas.",
         )
     status_anterior = solicitacao.status
+    divergencias = await _divergencias_ativas(db, solicitacao.id)
+    for divergencia in divergencias:
+        divergencia.tratada = True
+        divergencia.justificativa = justificativa.strip()
     solicitacao.status = STATUS_AGUARDANDO_CONTATO
     solicitacao.atualizado_em = _agora()
     await db.flush()
@@ -983,6 +992,7 @@ async def corrigir_validar(
         novos={
             "statusSolicitacao": STATUS_AGUARDANDO_CONTATO,
             "justificativa": justificativa.strip(),
+            "divergenciasTratadas": len(divergencias),
         },
         ip=ip,
     )
@@ -1201,17 +1211,41 @@ async def cancelar_requisicao(
     status_anterior = solicitacao.status
     solicitacao.status = STATUS_RECEBIDA
     solicitacao.atualizado_em = _agora()
-    await db.flush()
+
+    # Cancela o agendamento associado (libera a vaga), preservando o estado
+    # anterior na auditoria para permitir o desfazer.
+    agendamento = (
+        await db.scalars(
+            select(Agendamento).where(
+                Agendamento.solicitacao_id == solicitacao_id,
+                Agendamento.status.in_(STATUS_OCUPANTES),
+                Agendamento.deleted_at.is_(None),
+            )
+        )
+    ).first()
+    agendamento_anterior = None
+    if agendamento:
+        agendamento_anterior = {"id": agendamento.id, "status": agendamento.status}
+        agendamento.status = "CANCELADO"
+        agendamento.justificativa = motivo.strip()
+        agendamento.cancelado_em = _agora()
+        agendamento.autor = autor
+        await db.flush()
+
     await _auditar(
         db,
         usuario=autor,
         categoria="NEGOCIO_CLINICO",
         acao="CANCELAR_REQUISICAO",
         recurso=f"solicitacao:{solicitacao_id}",
-        anteriores={"statusSolicitacao": status_anterior},
+        anteriores={
+            "statusSolicitacao": status_anterior,
+            "agendamento": agendamento_anterior,
+        },
         novos={
             "statusSolicitacao": STATUS_RECEBIDA,
             "motivo": motivo.strip(),
+            "agendamentoCancelado": agendamento_anterior is not None,
         },
         ip=ip,
     )
@@ -1219,6 +1253,274 @@ async def cancelar_requisicao(
         "solicitacaoId": solicitacao_id,
         "status": solicitacao.status,
     }
+
+
+# ---------------------------------------------------------------------------
+# Consulta da fila
+# ---------------------------------------------------------------------------
+
+def _normalizar_itens_exame(solicitacao: Solicitacao, itens: List[Any]) -> List[Dict[str, str]]:
+    """Normaliza os exames da solicitação no contrato `{codigoExame, nomeExame}`."""
+    if itens:
+        return [
+            {"codigoExame": item.codigo_exame, "nomeExame": item.nome_exame}
+            for item in itens
+        ]
+    return [
+        {
+            "codigoExame": str(item.get("codigoExame") or item.get("codigo_exame") or ""),
+            "nomeExame": str(item.get("nomeExame") or item.get("nome_exame") or ""),
+        }
+        for item in _json_itens(solicitacao.itens_exame)
+    ]
+
+
+async def _solicitacao_para_dict(db: AsyncSession, solicitacao: Solicitacao) -> Dict[str, Any]:
+    """Serializa a solicitação no contrato usado pela fila e pelo painel lateral."""
+    itens = (
+        await db.scalars(
+            select(SolicitacaoItemExame).where(
+                SolicitacaoItemExame.solicitacao_id == solicitacao.id,
+                SolicitacaoItemExame.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    divergencias = (
+        await db.scalars(
+            select(Divergencia).where(
+                Divergencia.solicitacao_id == solicitacao.id,
+                Divergencia.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    alertas = (
+        await db.scalars(
+            select(Alerta).where(
+                Alerta.solicitacao_id == solicitacao.id,
+                Alerta.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    contatos = (
+        await db.scalars(
+            select(ContatoPaciente)
+            .where(
+                ContatoPaciente.solicitacao_id == solicitacao.id,
+                ContatoPaciente.deleted_at.is_(None),
+            )
+            .order_by(ContatoPaciente.realizado_em)
+        )
+    ).all()
+    logs = (
+        await db.scalars(
+            select(AuditLog)
+            .where(AuditLog.recurso == f"solicitacao:{solicitacao.id}")
+            .order_by(AuditLog.created_at.desc())
+            .limit(100)
+        )
+    ).all()
+
+    return {
+        "id": solicitacao.id,
+        "protocolo": solicitacao.protocolo,
+        "codigoSolicitacaoAghux": solicitacao.codigo_solicitacao_aghux or "",
+        "prontuario": solicitacao.prontuario or "",
+        "pacienteNome": solicitacao.paciente_nome,
+        "telefone": solicitacao.telefone or "",
+        "cidade": solicitacao.cidade or "",
+        "estado": solicitacao.estado or "",
+        "exame": solicitacao.exame,
+        "itensExame": _normalizar_itens_exame(solicitacao, itens),
+        "tipoExame": solicitacao.tipo_exame or "",
+        "setorSolicitante": solicitacao.setor_solicitante or "",
+        "solicitanteCodigo": solicitacao.solicitante_codigo or "",
+        "solicitanteNome": solicitacao.solicitante_nome or "",
+        "status": solicitacao.status,
+        "pontuacao": int(solicitacao.pontuacao or 0),
+        "prioridade": solicitacao.prioridade or "BAIXA",
+        "recebidaEm": para_iso(solicitacao.recebida_em),
+        "prazoValidacaoEm": "",
+        "atributos": {},
+        "atributosSimulados": [],
+        "comparacoes": [],
+        "alertas": [
+            {
+                "id": str(alerta.id),
+                "campo": alerta.campo,
+                "mensagem": alerta.mensagem,
+                "severidade": alerta.severidade,
+            }
+            for alerta in alertas
+        ],
+        "divergencias": [
+            {
+                "id": str(divergencia.id),
+                "campo": divergencia.campo,
+                "valorFormulario": divergencia.valor_formulario or "",
+                "valorAghux": divergencia.valor_aghux or "",
+                "tratada": bool(divergencia.tratada),
+                "justificativa": divergencia.justificativa or "",
+            }
+            for divergencia in divergencias
+        ],
+        "contatos": [
+            {
+                "id": contato.id,
+                "realizadoEm": para_iso(contato.realizado_em),
+                "canal": contato.canal,
+                "resultado": contato.resultado,
+                "operador": contato.operador,
+                "observacao": contato.observacao or "",
+            }
+            for contato in contatos
+        ],
+        "historico": [
+            {
+                "id": str(log.id),
+                "em": para_iso(log.created_at),
+                "acao": log.acao,
+                "autor": log.usuario,
+                "categoria": log.categoria,
+                "detalhes": log.dados_novos or "",
+            }
+            for log in logs
+        ],
+        "agendamento": None,
+    }
+
+
+async def listar_fila(
+    db: AsyncSession,
+    *,
+    busca: Optional[str] = None,
+    status_filtro: Optional[str] = None,
+    tipo_exame: Optional[str] = None,
+    unidade_solicitante: Optional[str] = None,
+    periodo: Optional[str] = None,
+    pagina: int = 1,
+    por_pagina: int = 20,
+) -> Dict[str, Any]:
+    """Lista a fila paginada, ordenada por pontuação e data de recebimento."""
+    condicoes = [Solicitacao.deleted_at.is_(None)]
+    if busca and busca.strip():
+        termo = f"%{busca.strip().lower()}%"
+        condicoes.append(
+            or_(
+                func.lower(Solicitacao.paciente_nome).like(termo),
+                func.lower(Solicitacao.protocolo).like(termo),
+                func.lower(Solicitacao.prontuario).like(termo),
+                func.lower(Solicitacao.exame).like(termo),
+                func.lower(Solicitacao.setor_solicitante).like(termo),
+            )
+        )
+    if status_filtro:
+        condicoes.append(Solicitacao.status == status_filtro)
+    if tipo_exame:
+        condicoes.append(Solicitacao.tipo_exame == tipo_exame)
+    if unidade_solicitante:
+        condicoes.append(Solicitacao.setor_solicitante == unidade_solicitante)
+    if periodo and periodo != "todos":
+        try:
+            horas = int(periodo)
+        except (TypeError, ValueError):
+            horas = None
+        if horas:
+            condicoes.append(Solicitacao.recebida_em >= _agora() - timedelta(hours=horas))
+
+    total = int(
+        await db.scalar(select(func.count()).select_from(Solicitacao).where(*condicoes)) or 0
+    )
+    por_pagina = max(1, min(por_pagina, 500))
+    total_paginas = max(1, -(-total // por_pagina))
+    pagina = max(1, min(pagina, total_paginas))
+    solicitacoes = (
+        await db.scalars(
+            select(Solicitacao)
+            .where(*condicoes)
+            .order_by(Solicitacao.pontuacao.desc(), Solicitacao.recebida_em)
+            .offset((pagina - 1) * por_pagina)
+            .limit(por_pagina)
+        )
+    ).all()
+    return {
+        "itens": [await _solicitacao_para_dict(db, solicitacao) for solicitacao in solicitacoes],
+        "total": total,
+        "pagina": pagina,
+        "porPagina": por_pagina,
+        "totalPaginas": total_paginas,
+    }
+
+
+async def obter_solicitacao(db: AsyncSession, *, solicitacao_id: str) -> Dict[str, Any]:
+    """Retorna o detalhe completo de uma solicitação ativa."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    return await _solicitacao_para_dict(db, solicitacao)
+
+
+async def desfazer_ultima_acao(
+    db: AsyncSession,
+    *,
+    solicitacao_id: str,
+    autor: str,
+    ip: Optional[str],
+) -> Dict[str, Any]:
+    """Restaura o status anterior à última ação registrada na auditoria."""
+    solicitacao = await _buscar_solicitacao(db, solicitacao_id)
+    entrada = (
+        await db.scalars(
+            select(AuditLog)
+            .where(AuditLog.recurso == f"solicitacao:{solicitacao_id}")
+            .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+            .limit(1)
+        )
+    ).first()
+    if not entrada:
+        raise _erro(status.HTTP_404_NOT_FOUND, "Nenhuma ação registrada para desfazer.")
+    anteriores: Dict[str, Any] = {}
+    if entrada.dados_anteriores:
+        try:
+            carregado = json.loads(entrada.dados_anteriores)
+        except (TypeError, ValueError):
+            carregado = {}
+        if isinstance(carregado, dict):
+            anteriores = carregado
+    status_anterior = anteriores.get("statusSolicitacao") or anteriores.get("status")
+    if not status_anterior:
+        raise _erro(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "A última ação não possui estado anterior para restaurar.",
+        )
+    status_atual = solicitacao.status
+    solicitacao.status = str(status_anterior)
+    solicitacao.atualizado_em = _agora()
+
+    # Reativa o agendamento cancelado pela ação desfeita, quando houver.
+    agendamento_anterior = anteriores.get("agendamento")
+    agendamento_reativado = None
+    if isinstance(agendamento_anterior, dict) and agendamento_anterior.get("id"):
+        agendamento = await db.get(Agendamento, str(agendamento_anterior["id"]))
+        if agendamento and agendamento.status == "CANCELADO":
+            agendamento.status = str(agendamento_anterior.get("status") or "ATIVO")
+            agendamento.cancelado_em = None
+            agendamento.justificativa = None
+            agendamento_reativado = agendamento.id
+    await db.flush()
+    await _auditar(
+        db,
+        usuario=autor,
+        categoria="NEGOCIO_CLINICO",
+        acao="DESFAZER_ACAO",
+        recurso=f"solicitacao:{solicitacao_id}",
+        anteriores={"statusSolicitacao": status_atual},
+        novos={
+            "statusSolicitacao": solicitacao.status,
+            "acaoDesfeita": entrada.acao,
+            "auditLogId": entrada.id,
+            "agendamentoReativado": agendamento_reativado,
+        },
+        ip=ip,
+    )
+    return {"solicitacaoId": solicitacao_id, "status": solicitacao.status}
 
 
 # ---------------------------------------------------------------------------

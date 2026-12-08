@@ -43,6 +43,35 @@ function registrar(acao: string, autor: string, categoria: EventoHistorico['cate
   });
 }
 
+/**
+ * Instantâneo da última ação da fila, usado pelo botão "Desfazer" do toast.
+ * Restaurar o instantâneo devolve o status, o histórico, os contatos, o
+ * agendamento e também remove o registro de auditoria criado pela ação.
+ */
+interface SnapshotAcaoFila {
+  solicitacaoId: string;
+  status: Solicitacao['status'];
+  historico: Solicitacao['historico'];
+  contatos: Solicitacao['contatos'];
+  divergencias: Solicitacao['divergencias'];
+  agendamento: Solicitacao['agendamento'];
+  auditoriaLength: number;
+}
+
+/** Instantâneos por solicitação, consumidos pelo botão "Desfazer" do toast. */
+const snapshotsAcoesFila = new Map<string, SnapshotAcaoFila>();
+function registrarSnapshot(solicitacao: Solicitacao): void {
+  snapshotsAcoesFila.set(solicitacao.id, {
+    solicitacaoId: solicitacao.id,
+    status: solicitacao.status,
+    historico: clonar(solicitacao.historico),
+    contatos: clonar(solicitacao.contatos),
+    divergencias: clonar(solicitacao.divergencias),
+    agendamento: solicitacao.agendamento ? clonar(solicitacao.agendamento) : null,
+    auditoriaLength: mockDb.auditoria.length,
+  });
+}
+
 function filtrarPorPeriodo(solicitacao: Solicitacao, periodo: string): boolean {
   if (periodo === 'todos' || !periodo) return true;
   const horas = Number(periodo);
@@ -311,6 +340,7 @@ export async function marcacaoRealizada(
   if (solicitacao.status !== 'RECEBIDA') {
     throw new Error('Somente solicitações recebidas podem ter marcação realizada.');
   }
+  registrarSnapshot(solicitacao);
   solicitacao.status = 'AGUARDANDO_CONTATO';
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
@@ -342,6 +372,13 @@ export async function corrigirValidar(
   if (solicitacao.status !== 'PENDENTE_CORRECAO') {
     throw new Error('Somente solicitações pendentes de correção podem ser corrigidas.');
   }
+  registrarSnapshot(solicitacao);
+  solicitacao.divergencias.forEach((divergencia) => {
+    if (!divergencia.tratada) {
+      divergencia.tratada = true;
+      divergencia.justificativa = justificativa.trim();
+    }
+  });
   solicitacao.status = 'AGUARDANDO_CONTATO';
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
@@ -373,6 +410,7 @@ export async function contatoEfetuado(
   if (solicitacao.status !== 'AGUARDANDO_CONTATO') {
     throw new Error('Somente solicitações aguardando contato podem ter contato efetuado.');
   }
+  registrarSnapshot(solicitacao);
   solicitacao.status = 'AGUARDANDO_CONFIRMACAO';
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
@@ -404,6 +442,7 @@ export async function aceitarConfirmacao(
   if (solicitacao.status !== 'AGUARDANDO_CONFIRMACAO') {
     throw new Error('Somente solicitações aguardando confirmação podem ser aceitas.');
   }
+  registrarSnapshot(solicitacao);
   solicitacao.status = 'AGENDADA';
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
@@ -435,6 +474,7 @@ export async function recusarConfirmacao(
   if (solicitacao.status !== 'AGUARDANDO_CONFIRMACAO') {
     throw new Error('Somente solicitações aguardando confirmação podem ser recusadas.');
   }
+  registrarSnapshot(solicitacao);
   solicitacao.status = 'AGUARDANDO_REAGENDAMENTO';
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
@@ -466,6 +506,7 @@ export async function semResposta(
   if (solicitacao.status !== 'AGUARDANDO_CONFIRMACAO') {
     throw new Error('Somente solicitações aguardando confirmação podem ter sem resposta.');
   }
+  registrarSnapshot(solicitacao);
   solicitacao.status = 'AGUARDANDO_REAGENDAMENTO';
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
@@ -497,6 +538,7 @@ export async function reagendadoDaFila(
     && solicitacao.status !== 'AGENDADA') {
     throw new Error('Somente solicitações aguardando reagendamento ou agendadas podem ser reagendadas.');
   }
+  registrarSnapshot(solicitacao);
   solicitacao.status = 'AGUARDANDO_CONTATO';
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
@@ -528,7 +570,9 @@ export async function cancelarRequisicao(
   if (solicitacao.status === 'CANCELADA') {
     throw new Error('Solicitações canceladas não podem ser canceladas novamente.');
   }
+  registrarSnapshot(solicitacao);
   solicitacao.status = 'RECEBIDA';
+  solicitacao.agendamento = null;
   solicitacao.historico.push({
     id: `hist-${crypto.randomUUID()}`,
     em: agoraIso(),
@@ -539,6 +583,33 @@ export async function cancelarRequisicao(
   });
   registrar('Cancelar requisição', autor, 'NEGOCIO_CLINICO',
     `${solicitacao.protocolo}: requisição cancelada.`);
+  return clonar(solicitacao);
+}
+
+/**
+ * Desfaz a última ação da fila (botão "Desfazer" do toast).
+ * No modo demonstração restaura o instantâneo salvo antes da ação, incluindo
+ * a remoção do registro de auditoria criado por ela.
+ */
+export async function desfazerAcaoFila(id: string, autor: string): Promise<Solicitacao> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.post<Solicitacao>(`/api/solicitacoes/${id}/desfazer`, { autor });
+    return data;
+  }
+  await pausa();
+  const snapshot = snapshotsAcoesFila.get(id);
+  if (!snapshot) {
+    throw new Error('Nenhuma ação recente para desfazer.');
+  }
+  const solicitacao = mockDb.solicitacoes.find((item) => item.id === id);
+  if (!solicitacao) throw new Error('Solicitação não encontrada.');
+  solicitacao.status = snapshot.status;
+  solicitacao.historico = snapshot.historico;
+  solicitacao.contatos = snapshot.contatos;
+  solicitacao.divergencias = snapshot.divergencias;
+  solicitacao.agendamento = snapshot.agendamento;
+  mockDb.auditoria.length = snapshot.auditoriaLength;
+  snapshotsAcoesFila.delete(id);
   return clonar(solicitacao);
 }
 

@@ -81,17 +81,6 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
     }
   }
 
-  async function agendar(dataHora: string): Promise<void> {
-    if (!selecionada.value) return;
-    const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
-    try {
-      await sae.efetivarAgendamento(selecionada.value.id, dataHora, autor);
-      await Promise.all([carregar(), abrir(selecionada.value.id)]);
-    } catch (e) {
-      erro.value = e instanceof Error ? e.message : 'Não foi possível efetivar o agendamento.';
-    }
-  }
-
   async function agendarDaFila(slotId: string): Promise<void> {
     if (!selecionada.value) return;
     const autor = useAuthStore().user?.displayName?.[0] ?? 'Operador';
@@ -139,7 +128,6 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
     fechar,
     validar,
     contatar,
-    agendar,
     agendarDaFila,
     cancelarDaFila,
     reagendarDaFila,

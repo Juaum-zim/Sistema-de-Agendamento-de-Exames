@@ -8,7 +8,6 @@ import Configuracoes from '../views/Configuracoes.vue';
 import Exemplos from '../views/Exemplos.vue';
 import Pacientes from '../views/Pacientes.vue';
 import FilaMarcacao from '../views/FilaMarcacao.vue';
-import Agendamentos from '../views/Agendamentos.vue';
 import PainelGestao from '../views/PainelGestao.vue';
 import Relatorios from '../views/Relatorios.vue';
 import CriteriosPriorizacao from '../views/CriteriosPriorizacao.vue';
@@ -23,10 +22,6 @@ const perfisAdmin: Perfil[] = ['AREA_GESTORA', 'ADMIN_TI'];
 /** Grupo corporativo do framework que também autoriza o acesso (login mock admin/admin). */
 export const GRUPO_ADMIN_SEGURANCA = 'GLO-SEC-HCPE-SETISD';
 type PapelAcesso = Perfil | typeof GRUPO_ADMIN_SEGURANCA;
-
-export const papeisAgendamentos: PapelAcesso[] = [
-  'OPERADOR', 'CHEFIA', 'AREA_GESTORA', 'ADMIN_TI', 'COORDENACAO', GRUPO_ADMIN_SEGURANCA,
-];
 
 /** Avalia perfis locais e grupos do AD usando a mesma regra do guard de rotas. */
 export function possuiPapel(authStore: ReturnType<typeof useAuthStore>, papeis: PapelAcesso[]): boolean {
@@ -59,12 +54,6 @@ const routes = [
     name: 'Fila de Marcação',
     component: FilaMarcacao,
     meta: { requiresAuth: true, roles: perfisOperacao },
-  },
-  {
-    path: '/agendamentos',
-    name: 'Agendamentos',
-    component: Agendamentos,
-    meta: { requiresAuth: true, roles: papeisAgendamentos },
   },
   {
     path: '/painel',

@@ -146,86 +146,6 @@
         <LoadingIndicator v-if="store.carregando" />
       </div>
 
-      <!-- Barra de ação em lote -->
-      <div
-        v-if="podeEditar && selecionados.size > 0"
-        class="mt-3 rounded border border-amber-200 bg-amber-50 p-3"
-      >
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs font-semibold text-amber-800">
-            {{ selecionados.size }} item(ns) selecionado(s)
-          </span>
-          <select
-            v-model="loteNovoStatus"
-            class="campo-lote text-xs border border-amber-300 rounded px-2 py-1"
-          >
-            <option value="PROPOSTO">Proposta</option>
-            <option value="ATIVO">Ativo</option>
-            <option value="CANCELADO">Cancelado</option>
-            <option value="CONCLUIDO">Concluído</option>
-          </select>
-          <input
-            v-model="loteJustificativa"
-            type="text"
-            placeholder="Justificativa (obrigatória)"
-            class="campo-lote text-xs border border-amber-300 rounded px-2 py-1 w-48"
-          />
-          <Button variant="warning" :loading="agendamentosStore.salvando" @click="abrirConfirmacaoLote">
-            Aplicar em lote
-          </Button>
-          <button
-            type="button"
-            @click="limparSelecao"
-            class="text-xs text-gray-600 hover:underline px-2 py-1"
-          >
-            Limpar seleção
-          </button>
-        </div>
-        <p class="mt-1 text-xs text-amber-700">
-          A justificativa será aplicada a todos os itens selecionados.
-        </p>
-      </div>
-
-      <!-- Modal de confirmação da edição em lote -->
-      <ModalLote
-        v-if="modalLoteAberto"
-        :selecionados="selecionadosArray"
-        :novoStatus="loteNovoStatus"
-        :justificativa="loteJustificativa"
-        :ocupado="agendamentosStore.salvando"
-        @confirmar="aplicarLote"
-        @cancelar="modalLoteAberto = false"
-      />
-
-      <!-- Popup temporário de reverter após edição em lote -->
-      <div
-        v-if="reverterVisivel && reverterInfo"
-        class="mt-3 rounded border border-emerald-200 bg-emerald-50 p-3 flex items-start gap-3"
-      >
-        <div class="rounded-full bg-emerald-100 p-1 text-emerald-600 flex-shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.859-3.087Z" />
-          </svg>
-        </div>
-        <div>
-          <p class="text-sm text-emerald-800 font-semibold">
-            Edição em lote aplicada: {{ reverterInfo.quantidade }} item(ns)
-            para {{ reverterInfo.novoStatus }}.
-          </p>
-          <button
-            type="button"
-            class="mt-1 text-xs text-emerald-700 underline underline-offset-2 hover:text-emerald-900"
-            @click="reverterLote"
-          >
-            Reverter alteração em lote
-          </button>
-          <span class="ml-2 text-xs text-emerald-600">
-            (desaparece automaticamente em 8s)
-          </span>
-        </div>
-      </div>
-
       <nav class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4" aria-label="Paginação da fila">
         <p class="text-sm text-gray-600">
           Página <strong>{{ store.paginacao.pagina }}</strong> de {{ store.paginacao.totalPaginas }}
@@ -247,14 +167,12 @@
       @close="store.fechar()"
       @validar="validar"
       @contato="contatar"
-      @efetuar-marcacao="efetuarMarcacao"
     />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import { useToast } from 'vue-toastification';
 import Button from '../components/Button.vue';
 import Card from '../components/Card.vue';
@@ -262,14 +180,12 @@ import ColumnMenu from '../components/ColumnMenu.vue';
 import DivergenciaBadge from '../components/DivergenciaBadge.vue';
 import FilterBar from '../components/FilterBar.vue';
 import LoadingIndicator from '../components/LoadingIndicator.vue';
-import ModalLote from '../components/agendamentos/ModalLote.vue';
 import PriorityBadge from '../components/PriorityBadge.vue';
 import SolicitacaoDrawer from '../components/SolicitacaoDrawer.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import { REFERENCIA_EM } from '../config/tempo';
 import { listarUnidadesSolicitantes } from '../services/sae';
 import { useAuthStore } from '../stores/auth';
-import { useAgendamentosStore } from '../stores/agendamentos';
 import { useSolicitacaoStore } from '../stores/solicitacao';
 import type { OpcaoColuna, ResultadoContato, Solicitacao } from '../types/sae';
 import { formatarDataHora, formatarDuracao, horasDesde } from '../utils/format';
@@ -311,10 +227,8 @@ function preferenciaInicial(): string[] {
 }
 
 const store = useSolicitacaoStore();
-const agendamentosStore = useAgendamentosStore();
 const auth = useAuthStore();
 const toast = useToast();
-const router = useRouter();
 const tiposExame = ['Imagem', 'Laboratório', 'Medicina Nuclear', 'Fonoaudiologia', 'Outro'];
 const unidadesSolicitantes = ref<string[]>([]);
 const colunasVisiveis = ref<string[]>(preferenciaInicial());
@@ -323,7 +237,6 @@ const podeEditar = computed(() => auth.temPerfil('OPERADOR', 'CHEFIA', 'AREA_GES
 
 // Seleção múltipla para edição em lote
 const selecionados = ref<Set<string>>(new Set());
-const selecionadosArray = computed(() => Array.from(selecionados.value));
 const selecionadosTodas = computed(() =>
   selecionados.value.size > 0 &&
   selecionados.value.size === store.solicitacoes.length,
@@ -342,22 +255,6 @@ function alternarSelecaoTodas(): void {
   }
 }
 
-function limparSelecao(): void {
-  selecionados.value.clear();
-}
-
-// Estado da edição em lote
-const modalLoteAberto = ref(false);
-const loteNovoStatus = ref('ATIVO');
-const loteJustificativa = ref('');
-
-// Popup de reverter
-const reverterVisivel = ref(false);
-const reverterInfo = ref<{
-  novoStatus: string;
-  statusAnterior: string;
-  quantidade: number;
-} | null>(null);
 
 watch(colunasVisiveis, (valor) => {
   try {
@@ -392,67 +289,12 @@ async function contatar(resultado: ResultadoContato, observacao: string): Promis
   if (!store.erro) toast.info('Contato registrado no histórico.');
 }
 
-/** Leva o paciente já identificado para a fila de agendamento do calendário. */
-function efetuarMarcacao(solicitacao: Solicitacao): void {
-  store.fechar();
-  void router.push({
-    path: '/agendamentos',
-    query: { solicitacao: solicitacao.id, busca: solicitacao.prontuario },
-  });
-}
-
-function abrirConfirmacaoLote(): void {
-  if (!loteJustificativa.value.trim()) return;
-  modalLoteAberto.value = true;
-}
-
-async function aplicarLote(): Promise<void> {
-  const ids = selecionadosArray.value;
-  const resultado = await agendamentosStore.alterarStatusLote(
-    ids,
-    loteNovoStatus.value,
-    loteJustificativa.value,
-  );
-  if (resultado) {
-    toast.success(
-      `${resultado.processados} agendamento(ns) alterado(s) para ${resultado.novoStatus}.`,
-    );
-    modalLoteAberto.value = false;
-    limparSelecao();
-    loteJustificativa.value = '';
-    reverterInfo.value = {
-      novoStatus: loteNovoStatus.value,
-      statusAnterior: resultado.itens[0]?.statusAnterior ?? '',
-      quantidade: resultado.processados,
-    };
-    reverterVisivel.value = true;
-    setTimeout(() => {
-      reverterVisivel.value = false;
-      reverterInfo.value = null;
-    }, 8000);
-  } else {
-    toast.error(agendamentosStore.erro || 'Não foi possível aplicar a edição em lote.');
-  }
-}
-
-async function reverterLote(): Promise<void> {
-  const ok = await agendamentosStore.reverterUltimoLote();
-  if (ok) {
-    toast.success('Edição em lote revertida.');
-    reverterVisivel.value = false;
-    reverterInfo.value = null;
-  } else {
-    toast.error(agendamentosStore.erro || 'Não foi possível reverter a edição em lote.');
-  }
-}
-
-/**
- * Ações individuais da coluna "Ação" da fila.
- * Agendar leva ao calendário com a solicitação já selecionada, onde o operador
- * escolhe a vaga pelo dia; a marcação de uma solicitação recebida usa o fluxo da fila.
- */
-function agendarDaFila(solicitacao: Solicitacao): void {
-  efetuarMarcacao(solicitacao);
+/** Ações individuais da coluna "Ação" da fila. */
+async function agendarDaFila(solicitacao: Solicitacao): Promise<void> {
+  store.selecionada = solicitacao;
+  const slotId = window.prompt('Informe o ID da vaga (slot) para agendar:');
+  if (!slotId) return;
+  await store.agendarDaFila(slotId);
 }
 
 async function cancelarDaFila(solicitacao: Solicitacao): Promise<void> {

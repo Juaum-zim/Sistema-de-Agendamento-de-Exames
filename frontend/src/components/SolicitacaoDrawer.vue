@@ -102,15 +102,6 @@
                   <Button variant="info" :loading="ocupado" @click="emit('contato', resultado, observacao)">Registrar contato</Button>
                 </div>
               </div>
-
-              <div class="border-t border-gray-100 pt-4">
-                <p class="mb-2 text-sm text-gray-700">
-                  Encaminhe o paciente com os dados já preenchidos para a fila de agendamento.
-                </p>
-                <Button variant="success" :loading="ocupado" @click="emit('efetuar-marcacao', solicitacao)">
-                  Efetuar marcação
-                </Button>
-              </div>
             </div>
           </section>
 
@@ -145,7 +136,6 @@ const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'validar', justificativa: string): void;
   (e: 'contato', resultado: ResultadoContato, observacao: string): void;
-  (e: 'efetuar-marcacao', solicitacao: Solicitacao): void;
 }>();
 
 const justificativa = ref('');

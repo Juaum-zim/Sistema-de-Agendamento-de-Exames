@@ -24,7 +24,6 @@ GRUPOS_LEITURA = {
     "CHEFIA",
     "AREA_GESTORA",
     "ADMIN_TI",
-    "COORDENACAO",
     "GLO-SEC-HCPE-SETISD",
 }
 GRUPOS_ESCRITA = {
@@ -45,7 +44,7 @@ def _grupos(current_user: dict) -> set[str]:
 
 
 async def verificar_leitura(current_user: dict = Depends(auth_handler.decode_token)) -> dict:
-    """Permite consultas a operação, chefia, gestão, TI, coordenação e admin."""
+    """Permite consultas a operação, chefia, gestão, TI e admin."""
     if not (_grupos(current_user) & GRUPOS_LEITURA):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

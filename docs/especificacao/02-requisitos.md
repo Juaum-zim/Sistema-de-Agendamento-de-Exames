@@ -15,7 +15,7 @@
 | RF012 | Alteração de Fila | Alteração da ordem da fila pela Área Gestora, exigindo justificativa formal. (RN-03) | Importante |
 | RF013 | Histórico e Auditoria | Consulta ao histórico completo de cada solicitação (quem fez, o quê e quando). (RN-08) | Essencial |
 | RF014 | Painel de Gestão | Painel em tempo real com solicitações pendentes, tempo médio de validação, exames agendados, gargalos e taxa de erro. | Importante |
-| RF016 | Controle de Acesso | Perfis de acesso (Área Gestora, Operador, Gestão/Coordenação) com permissões distintas. | Essencial |
+| RF016 | Controle de Acesso | Perfis de acesso (Área Gestora, Operador, Chefia, Administrador TI) com permissões distintas. | Essencial |
 | RF017 | Cancelamento e Reagendamento | Cancelamento ou remarcação de exame já efetivado, com justificativa e retorno da vaga à fila. | Desejável |
 | RF018 | Recebimento de Dados Externos | Recebimento dos dados preenchidos pelo paciente em formulário externo e criação da solicitação na fila. | Essencial |
 | RF019 | Notificação ao Paciente | Notificação do paciente, pelo meio de contato registrado, quando houver inconsistência nos dados enviados. | Essencial |

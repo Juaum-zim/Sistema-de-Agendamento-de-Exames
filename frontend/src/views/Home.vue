@@ -66,8 +66,8 @@ const referenciaFormatada = formatarDataHora(REFERENCIA_EM);
 
 const todos: Atalho[] = [
   { rota: '/fila', titulo: 'Fila de Marcação', descricao: 'Fila priorizada com conferência e registro de contato.', icone: TableCellsIcon, perfis: ['OPERADOR', 'CHEFIA', 'AREA_GESTORA'] },
-  { rota: '/painel', titulo: 'Painel de Gestão', descricao: 'Indicadores operacionais e gargalos da fila.', icone: ChartBarIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'COORDENACAO', 'ADMIN_TI'] },
-  { rota: '/relatorios', titulo: 'Relatórios', descricao: 'Consolidações filtráveis com exportação CSV.', icone: DocumentTextIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'COORDENACAO', 'ADMIN_TI'] },
+  { rota: '/painel', titulo: 'Painel de Gestão', descricao: 'Indicadores operacionais e gargalos da fila.', icone: ChartBarIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'] },
+  { rota: '/relatorios', titulo: 'Relatórios', descricao: 'Consolidações filtráveis com exportação CSV.', icone: DocumentTextIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'] },
   { rota: '/criterios', titulo: 'Critérios de Priorização', descricao: 'Pesos e versões que definem a ordem da fila.', icone: AdjustmentsHorizontalIcon, perfis: ['AREA_GESTORA'] },
   { rota: '/equipe', titulo: 'Equipe e Perfis', descricao: 'Cadastro local validado no Active Directory.', icone: UsersIcon, perfis: ['AREA_GESTORA', 'ADMIN_TI'] },
 ];

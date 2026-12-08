@@ -154,8 +154,8 @@ const grupos: GrupoMenu[] = [
   {
     titulo: 'Gestão',
     itens: [
-      { rota: '/painel', nome: 'Painel de Gestão', icone: ChartBarIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'COORDENACAO', 'ADMIN_TI'] },
-      { rota: '/relatorios', nome: 'Relatórios', icone: DocumentTextIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'COORDENACAO', 'ADMIN_TI'] },
+      { rota: '/painel', nome: 'Painel de Gestão', icone: ChartBarIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'] },
+      { rota: '/relatorios', nome: 'Relatórios', icone: DocumentTextIcon, perfis: ['CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'] },
       { rota: '/criterios', nome: 'Critérios de Priorização', icone: AdjustmentsHorizontalIcon, perfis: ['AREA_GESTORA'] },
       { rota: '/equipe', nome: 'Equipe e Perfis', icone: UsersIcon, perfis: ['AREA_GESTORA', 'ADMIN_TI'] },
     ],

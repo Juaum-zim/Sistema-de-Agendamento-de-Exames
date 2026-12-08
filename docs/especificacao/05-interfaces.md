@@ -13,7 +13,7 @@
 | `/integracoes` | Integrações (Forms → AGHUX) | Lista de eventos com Response ID, formulário, status, tentativas, recebido/processado, último erro e contadores de divergências/alertas; botões "Atualizar eventos" e "Reprocessar" (habilitado para `ERRO`/`DUPLICADA`). |
 | `/acesso-negado` | Acesso negado | Explicação do perfil insuficiente e link para o início. |
 
-O menu lateral agrupa **Operação** (Fila, Agendamentos), **Gestão** (Painel, Relatórios, Critérios, Equipe) e **Sistema** (Configurações, Integrações). Itens são filtrados pelo perfil do usuário; a versão SemVer permanece no rodapé. A tela `/integracoes` exige `AREA_GESTORA` ou `ADMIN_TI` (`meta.roles`); `/agendamentos` aceita `OPERADOR`, `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI`, `COORDENACAO` e o grupo corporativo `GLO-SEC-HCPE-SETISD`, com `COORDENACAO` em somente leitura.
+O menu lateral agrupa **Operação** (Fila, Agendamentos), **Gestão** (Painel, Relatórios, Critérios, Equipe) e **Sistema** (Configurações, Integrações). Itens são filtrados pelo perfil do usuário; a versão SemVer permanece no rodapé. A tela `/integracoes` exige `AREA_GESTORA` ou `ADMIN_TI` (`meta.roles`); `/agendamentos` aceita `OPERADOR`, `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e o grupo corporativo `GLO-SEC-HCPE-SETISD`.
 
 ## 2. Painel lateral da solicitação (SolicitacaoDrawer — v0.4.0)
 
@@ -65,10 +65,9 @@ stateDiagram-v2
 | `OPERADOR` | Sim | Sim | Não | Não | Não |
 | `CHEFIA` | Sim | Sim (exceções) | Não | Não | Sim |
 | `AREA_GESTORA` | Sim | Não | Sim | Sim | Sim |
-| `COORDENACAO` | Não | Não | Não | Não | Sim (somente leitura) |
 | `ADMIN_TI` | Não | Não | Não | Sim | Sim |
 
-Para a agenda (v0.7.0): leitura para `OPERADOR`, `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI`, `COORDENACAO` e `GLO-SEC-HCPE-SETISD`; escrita — incluindo gerar/confirmar/mover/cancelar propostas e edição em lote de status — para `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e `GLO-SEC-HCPE-SETISD` (edição em lote não está disponível para `OPERADOR`); administração de vagas para `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e `GLO-SEC-HCPE-SETISD`. Esses perfis são validados no backend; `meta.roles` no frontend apenas esconde controles.
+Para a agenda (v0.7.0): leitura para `OPERADOR`, `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e `GLO-SEC-HCPE-SETISD`; escrita — incluindo gerar/confirmar/mover/cancelar propostas e edição em lote de status — para `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e `GLO-SEC-HCPE-SETISD` (edição em lote não está disponível para `OPERADOR`); administração de vagas para `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e `GLO-SEC-HCPE-SETISD`. Esses perfis são validados no backend; `meta.roles` no frontend apenas esconde controles.
 
 ## 5. Contratos de API
 
@@ -124,13 +123,13 @@ As rotas abaixo permanecem documentadas para entregas seguintes; o backend impla
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/fila` | Operador, Chefia, Área Gestora | Lista solicitações ordenadas por pontuação e data de envio; aceita `busca`, `status`, `tipoExame`, `unidadeSolicitante`, `periodo`, `page` e `pageSize` (padrão `20`). Resposta paginada: `{ itens, total, pagina, porPagina, totalPaginas }`. |
 | `GET` | `/api/solicitacoes/{id}` | Operador, Chefia, Área Gestora | Detalhe com campos comparados, alertas, divergências e agendamento. |
-| `GET` | `/api/solicitacoes/{id}/historico` | Operador, Chefia, Área Gestora, Coordenação (leitura) | Trilha cronológica da solicitação. |
+| `GET` | `/api/solicitacoes/{id}/historico` | Operador, Chefia, Área Gestora | Trilha cronológica da solicitação. |
 | `POST` | `/api/solicitacoes/{id}/validacao` | Operador, Chefia (implementado na v0.3.0) | Correção/validação com assinatura eletrônica; marca divergências como tratadas e muda o status para `AGUARDANDO_CONTATO`. |
 | `POST` | `/api/solicitacoes/{id}/contatos` | Operador, Chefia (atualizado na v0.4.0) | Registra aceite, recusa ou sem resposta; `201`, com `422` se a solicitação não estiver em `AGUARDANDO_CONTATO`, `AGUARDANDO_CONFIRMACAO` ou `AGUARDANDO_REAGENDAMENTO`. Aceite → `AGUARDANDO_CONFIRMACAO`; recusa/sem resposta → `AGUARDANDO_REAGENDAMENTO`. |
 | `POST` | `/api/agendamentos` | Operador, Chefia (atualizado na v0.4.0) | Reserva a vaga escolhida como `ATIVO` após as pré-condições; `201`, `422` sem aceite/divergências tratadas, `409` em conflito ou vaga esgotada. Substitui o contrato antes previsto em `POST /api/solicitacoes/{id}/agendamento`. |
 | `POST` | `/api/solicitacoes/{id}/fila-excecao` | Área Gestora | Altera posição com justificativa obrigatória; `400` sem justificativa. |
-| `GET` | `/api/painel/indicadores` | Chefia, Área Gestora, Coordenação | KPIs e séries do período. |
-| `GET` | `/api/relatorios/{relatorioId}` | Chefia, Área Gestora, Coordenação | Linhas filtradas para prévia/CSV. |
+| `GET` | `/api/painel/indicadores` | Chefia, Área Gestora | KPIs e séries do período. |
+| `GET` | `/api/relatorios/{relatorioId}` | Chefia, Área Gestora | Linhas filtradas para prévia/CSV. |
 | `GET` | `/api/criterios-priorizacao` | Todos os perfis internos | Critérios da versão vigente e histórico de versões. |
 | `POST` | `/api/criterios-priorizacao/versoes` | Área Gestora | Salva nova versão com justificativa. |
 | `GET` | `/api/admin/equipe` | Área Gestora, Admin TI | Usuários locais e perfis. |
@@ -140,7 +139,7 @@ As rotas abaixo permanecem documentadas para entregas seguintes; o backend impla
 
 ### 5.3 Gestão de agendamentos, propostas e distância (implementado em v0.7.0)
 
-Todos os endpoints abaixo exigem JWT no `APIRouter` e RBAC no backend. Grupos/perfis: `OPERADOR`, `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI`, `COORDENACAO` (somente nos `GET`) e `GLO-SEC-HCPE-SETISD` (equiparado a `ADMIN_TI`, presente no login mock do framework). Erros seguem `{"detail": "..."}`: `401` sem token, `403` perfil insuficiente, `404` recurso inexistente, `409` conflito de paciente ou vaga esgotada e `422` pré-condição não satisfeita.
+Todos os endpoints abaixo exigem JWT no `APIRouter` e RBAC no backend. Grupos/perfis: `OPERADOR`, `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e `GLO-SEC-HCPE-SETISD` (equiparado a `ADMIN_TI`, presente no login mock do framework). Erros seguem `{"detail": "..."}`: `401` sem token, `403` perfil insuficiente, `404` recurso inexistente, `409` conflito de paciente ou vaga esgotada e `422` pré-condição não satisfeita.
 
 | Método | Rota | Acesso | Contrato |
 | :--- | :--- | :--- | :--- |
@@ -153,7 +152,7 @@ Todos os endpoints abaixo exigem JWT no `APIRouter` e RBAC no backend. Grupos/pe
 | `POST` | `/api/agendamentos/propostas/gerar` | Escrita | Corpo `{ dias = 30, autor }` (limite `1..90`); `201` com `{ geradas, solicitacoes, dias, deFora, propostas: PropostaAgendamentoFila[] }`. Cada proposta reserva vaga na própria execução e não envia nada ao AGHUX. Uma solicitação com múltiplos exames pode gerar uma proposta por exame, cada qual em vaga e dia distintos. `deFora` informa quantos exames/solicitações não encontraram vaga disponível. |
 | `POST` | `/api/agendamentos/{id}/confirmar` | Escrita | Corpo `{ autor }`; `200` com a proposta confirmada (`ATIVO`) e a solicitação `AGENDADA`. Só aceita `PROPOSTO`. |
 | `POST` | `/api/agendamentos/{id}/mover` | Escrita | Corpo `{ slotId, autor }`; move uma proposta `PROPOSTO` para outra vaga sem confirmá-la (drag-and-drop). `422` se a proposta não estiver pendente, a vaga for a atual ou o exame não corresponder; `409` se a vaga estiver esgotada ou houver choque do mesmo paciente; auditoria `NEGOCIO_CLINICO` (`MOVER_PROPOSTA_AGENDA`). |
-| `POST` | `/api/agendamentos/lote` | `CHEFIA` / `AREA_GESTORA` / `GESTÃO` / `ADMIN_TI` / `GLO-SEC-HCPE-SETISD` | Corpo `{ agendamentoIds[], novoStatus, justificativa, autor }`; altera o status de vários agendamentos de uma só vez (edição em lote da fila de marcação, tela `/fila`). Todos os status são elegíveis; justificativa única obrigatória para todo o lote; `403` para perfis sem permissão (incluindo `OPERADOR` e `COORDENACAO`); auditoria `NEGOCIO_CLINICO` (`ALTERAR_STATUS_LOTE`) por item alterado. |
+| `POST` | `/api/agendamentos/lote` | `CHEFIA` / `AREA_GESTORA` / `GESTÃO` / `ADMIN_TI` / `GLO-SEC-HCPE-SETISD` | Corpo `{ agendamentoIds[], novoStatus, justificativa, autor }`; altera o status de vários agendamentos de uma só vez (edição em lote da fila de marcação, tela `/fila`). Todos os status são elegíveis; justificativa única obrigatória para todo o lote; `403` para perfis sem permissão (incluindo `OPERADOR`); auditoria `NEGOCIO_CLINICO` (`ALTERAR_STATUS_LOTE`) por item alterado. |
 | `POST` | `/api/agendamentos/{id}/nao-confirmado` | Escrita | Corpo `{ justificativa, autor }`; justificativa obrigatória; `200` com agendamento `CANCELADO` e solicitação `AGUARDANDO_REAGENDAMENTO`. |
 | `POST` | `/api/agendamentos/{id}/remarcar` | Escrita | Corpo `{ slotId, justificativa, autor }`; justificativa obrigatória; aceita `ATIVO` ou `PROPOSTO`; devolve a vaga anterior na mesma transação. |
 | `POST` | `/api/agendamentos/{id}/cancelar` | Escrita | Corpo `{ justificativa, autor }`; justificativa obrigatória; aceita `ATIVO` ou `PROPOSTO`; proposta cancelada devolve a solicitação para `AGUARDANDO_REAGENDAMENTO`, agendamento ativo cancelado para `CANCELADA`. |

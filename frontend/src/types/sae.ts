@@ -6,15 +6,14 @@ export interface OpcaoColuna {
   rotulo: string;
 }
 
-export type Perfil = 'AREA_GESTORA' | 'OPERADOR' | 'CHEFIA' | 'COORDENACAO' | 'ADMIN_TI';
+export type Perfil = 'AREA_GESTORA' | 'OPERADOR' | 'CHEFIA' | 'ADMIN_TI';
 
-export const PERFIS: Perfil[] = ['OPERADOR', 'CHEFIA', 'AREA_GESTORA', 'COORDENACAO', 'ADMIN_TI'];
+export const PERFIS: Perfil[] = ['OPERADOR', 'CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'];
 
 export const ROTULOS_PERFIL: Record<Perfil, string> = {
   AREA_GESTORA: 'Área Gestora',
   OPERADOR: 'Operador da Central',
   CHEFIA: 'Chefia da Central',
-  COORDENACAO: 'Gestão / Coordenação',
   ADMIN_TI: 'Administrador TI',
 };
 

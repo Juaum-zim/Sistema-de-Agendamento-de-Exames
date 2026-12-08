@@ -16,7 +16,7 @@ import Integracoes from '../views/Integracoes.vue';
 import AcessoNegado from '../views/AcessoNegado.vue';
 
 const perfisOperacao: Perfil[] = ['OPERADOR', 'CHEFIA', 'AREA_GESTORA'];
-const perfisGestao: Perfil[] = ['CHEFIA', 'AREA_GESTORA', 'COORDENACAO', 'ADMIN_TI'];
+const perfisGestao: Perfil[] = ['CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'];
 const perfisAdmin: Perfil[] = ['AREA_GESTORA', 'ADMIN_TI'];
 
 /** Grupo corporativo do framework que também autoriza o acesso (login mock admin/admin). */

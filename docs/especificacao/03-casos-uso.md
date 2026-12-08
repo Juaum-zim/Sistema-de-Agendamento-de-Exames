@@ -7,7 +7,6 @@ flowchart LR
   AG[("Área Gestora")]
   OP[("Operador da Central")]
   CH[("Chefia da Central")]
-  CO[("Gestão / Coordenação")]
 
   subgraph Operacao["Operação"]
     UC001["UC001 Receber e validar solicitação"]
@@ -32,7 +31,6 @@ flowchart LR
   CH --> UC002
   CH --> UC003
   CH --> UC007
-  CO --> UC007
 ```
 
 ## 2. Especificação dos Casos de Uso
@@ -100,7 +98,7 @@ flowchart LR
 ### UC006 — Gerir equipe e perfis
 - **Ator:** Área Gestora; Administrador TI.
 - **Fluxo:** informar login de rede → "Consultar AD" para preencher nome/e-mail/lotação → atribuir perfil local → ativar/inativar (soft delete).
-- **Regras:** RN-06; autorização local complementa a autenticação no AD; perfis: `AREA_GESTORA`, `OPERADOR`, `CHEFIA`, `COORDENACAO`, `ADMIN_TI`.
+- **Regras:** RN-06; autorização local complementa a autenticação no AD; perfis: `AREA_GESTORA`, `OPERADOR`, `CHEFIA`, `ADMIN_TI`.
 - **Result:** usuário apto a entrar somente com conta AD ativa e perfil local ativo.
 
 #### [CARE-UC006]
@@ -110,9 +108,9 @@ flowchart LR
 - **Evaluation:** `pytest tests/test_rbac.py` e `tests/test_auth_ad_search.py`.
 
 ### UC007 — Acompanhar indicadores e relatórios
-- **Ator:** Gestão/Coordenação (somente leitura), Área Gestora e Chefia.
+- **Ator:** Área Gestora e Chefia.
 - **Fluxo:** abrir painel → filtrar período/tipo de exame → explorar KPIs e gargalos → abrir relatório filtrado → exportar CSV.
-- **Regras:** acesso estritamente gerencial para `COORDENACAO`; nenhuma edição operacional.
+- **Regras:** acesso estritamente gerencial (somente leitura); nenhuma edição operacional.
 - **Result:** indicadores da Seção 8 de `00-validacao-negocio.md` atualizados; detalhamento por solicitação.
 
 #### [CARE-UC007]

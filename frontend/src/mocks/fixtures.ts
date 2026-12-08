@@ -272,16 +272,6 @@ const equipe: UsuarioEquipe[] = [
     criadoEm: somarHoras(REFERENCIA_EM, -400),
   },
   {
-    id: 'usr-4',
-    login: 'carla.coordenacao',
-    nome: 'Carla Coordenação',
-    email: 'carla.coordenacao@ebserh.gov.br',
-    lotacao: 'Gerência de Atenção à Saúde',
-    perfil: 'COORDENACAO',
-    ativo: true,
-    criadoEm: somarHoras(REFERENCIA_EM, -380),
-  },
-  {
     id: 'usr-5',
     login: 'tiago.setisd',
     nome: 'Tiago Ferrão',
@@ -324,7 +314,7 @@ export function usuarioMock(): {
     groups: ['GLO-SEC-HCPE-SETISD'],
     displayName: ['Ana Operadora'],
     email: ['ana.operadora@ebserh.gov.br'],
-    perfis: ['OPERADOR', 'CHEFIA', 'AREA_GESTORA', 'COORDENACAO', 'ADMIN_TI'],
+    perfis: ['OPERADOR', 'CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'],
   };
 }
 

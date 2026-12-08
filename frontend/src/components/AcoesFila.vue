@@ -1,76 +1,61 @@
 <template>
-  <div class="flex flex-wrap items-center gap-1" @click.stop>
-    <button
+  <div class="flex flex-wrap items-center gap-2" @click.stop>
+    <Button
       v-if="status === 'RECEBIDA' && podeEditar"
-      type="button"
-      class="rounded bg-paper-success px-2 py-1 text-xs text-white hover:bg-paper-success-hover"
+      variant="success"
+      :size="tamanho"
       title="Marcação realizada"
       @click="abrir('marcacaoRealizada')"
     >
       Marcação realizada
-    </button>
-    <button
+    </Button>
+    <Button
       v-if="status === 'PENDENTE_CORRECAO' && podeEditar"
-      type="button"
-      class="rounded bg-paper-warning px-2 py-1 text-xs text-white hover:bg-paper-warning-hover"
+      variant="warning"
+      :size="tamanho"
       title="Corrigir e validar"
       @click="abrir('corrigirValidar')"
     >
       Corrigir e validar
-    </button>
-    <button
+    </Button>
+    <Button
       v-if="status === 'AGUARDANDO_CONTATO' && podeEditar"
-      type="button"
-      class="rounded bg-indigo-600 px-2 py-1 text-xs text-white hover:bg-indigo-700"
+      variant="info"
+      :size="tamanho"
       title="Contato efetuado"
       @click="abrir('contatoEfetuado')"
     >
       Contato efetuado
-    </button>
+    </Button>
     <template v-if="status === 'AGUARDANDO_CONFIRMACAO' && podeEditar">
-      <button
-        type="button"
-        class="rounded bg-emerald-600 px-2 py-1 text-xs text-white hover:bg-emerald-700"
-        title="Aceite"
-        @click="abrir('aceiteConfirmacao')"
-      >
+      <Button variant="success" :size="tamanho" title="Aceite" @click="abrir('aceiteConfirmacao')">
         Aceite
-      </button>
-      <button
-        type="button"
-        class="rounded bg-paper-danger px-2 py-1 text-xs text-white hover:bg-paper-danger-hover"
-        title="Recusa"
-        @click="abrir('recusaConfirmacao')"
-      >
+      </Button>
+      <Button variant="danger" :size="tamanho" title="Recusa" @click="abrir('recusaConfirmacao')">
         Recusa
-      </button>
-      <button
-        type="button"
-        class="rounded bg-paper-secondary px-2 py-1 text-xs text-white hover:bg-paper-secondary-hover"
-        title="Sem resposta"
-        @click="abrir('semResposta')"
-      >
+      </Button>
+      <Button variant="secondary" :size="tamanho" title="Sem resposta" @click="abrir('semResposta')">
         Sem resposta
-      </button>
+      </Button>
     </template>
-    <button
+    <Button
       v-if="(status === 'AGUARDANDO_REAGENDAMENTO' || status === 'AGENDADA') && podeEditar"
-      type="button"
-      class="rounded bg-paper-warning px-2 py-1 text-xs text-white hover:bg-paper-warning-hover"
+      variant="warning"
+      :size="tamanho"
       title="Reagendado"
       @click="abrir('reagendado')"
     >
       Reagendado
-    </button>
-    <button
+    </Button>
+    <Button
       v-if="status !== 'CANCELADA' && podeEditar"
-      type="button"
-      class="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700"
+      variant="danger"
+      :size="tamanho"
       title="Cancelar requisição"
       @click="abrir('cancelarRequisicao')"
     >
       Cancelar
-    </button>
+    </Button>
     <span v-if="podeEditar && !temAcoes" class="text-xs text-gray-500">Nenhuma ação disponível.</span>
 
     <Modal :show="acao !== null" @close="fechar">
@@ -167,7 +152,15 @@ import Button from './Button.vue';
 import Modal from './Modal.vue';
 import ToastDesfazer from './ToastDesfazer.vue';
 
-const props = defineProps<{ solicitacao: Solicitacao; podeEditar: boolean }>();
+const props = withDefaults(
+  defineProps<{
+    solicitacao: Solicitacao;
+    podeEditar: boolean;
+    /** Tamanho dos botões: compacto na tabela, normal no painel lateral. */
+    tamanho?: 'sm' | 'md';
+  }>(),
+  { tamanho: 'sm' },
+);
 
 const store = useSolicitacaoStore();
 const toast = useToast();

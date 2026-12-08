@@ -83,7 +83,7 @@
 
           <section v-if="podeEditar" class="rounded-lg bg-white p-5 shadow-paper">
             <h3 class="mb-4 font-semibold text-paper-text">Ações do operador</h3>
-            <AcoesFila :solicitacao="solicitacao" :pode-editar="podeEditar" />
+            <AcoesFila :solicitacao="solicitacao" :pode-editar="podeEditar" tamanho="md" />
           </section>
 
           <section class="rounded-lg bg-white p-5 shadow-paper">

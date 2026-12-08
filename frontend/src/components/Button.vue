@@ -1,8 +1,8 @@
 <template>
   <button
-    :class="[buttonClass, { 'cursor-not-allowed': loading }]"
+    :class="[buttonClass, tamanhoClass, { 'cursor-not-allowed': loading }]"
     :disabled="loading || disabled"
-    class="flex items-center justify-center font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline transition duration-300 ease-in-out"
+    class="flex items-center justify-center rounded focus:outline-none focus:shadow-outline transition duration-300 ease-in-out"
   >
 
     <span v-if="$slots.icon" class="mr-2">
@@ -19,6 +19,11 @@ const props = defineProps({
   variant: {
     type: String,
     default: 'primary',
+  },
+  /** `sm` para ações dentro de tabelas; `md` (padrão) para ações de formulário. */
+  size: {
+    type: String,
+    default: 'md',
   },
   disabled: {
     type: Boolean,
@@ -50,5 +55,8 @@ const buttonClass = computed(() => {
   }
 });
 
+const tamanhoClass = computed(() =>
+  props.size === 'sm' ? 'px-2.5 py-1 text-xs font-semibold' : 'py-2 px-4 font-bold',
+);
 
 </script>

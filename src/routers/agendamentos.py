@@ -474,3 +474,24 @@ async def listar_fila(
         pagina=pagina,
         por_pagina=porPagina,
     )
+
+
+@fila_router.get("/fila/resumo")
+async def resumo_fila(
+    db: AsyncSession = Depends(get_app_db_session),
+    current_user: dict = Depends(verificar_leitura),
+    busca: Optional[str] = Query(None),
+    status_filtro: Optional[str] = Query(None, alias="status"),
+    tipoExame: Optional[str] = Query(None),
+    unidadeSolicitante: Optional[str] = Query(None),
+    periodo: Optional[str] = Query(None),
+):
+    """Conta os itens da fila por valor de cada filtro, para exibir nos selects."""
+    return await controller.resumo_fila(
+        db,
+        busca=busca,
+        status_filtro=status_filtro,
+        tipo_exame=tipoExame,
+        unidade_solicitante=unidadeSolicitante,
+        periodo=periodo,
+    )

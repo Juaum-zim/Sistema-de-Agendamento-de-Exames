@@ -4,7 +4,7 @@
 
 | Rota | Tela | Elementos principais |
 | :--- | :--- | :--- |
-| `/fila` | Fila de Marcação (v0.4.0) | Aviso de data de referência; filtros de busca, status, tipo de exame, **unidade solicitante** e período; colunas padrão `#`, `Prioridade`, `Paciente / Prontuário`, `Unidade solicitante`, `Exame(s)`, `Status` e `Tempo na fila`; menu **Colunas** com caixas de seleção persistidas em `localStorage`; paginação de 20 em 20; clique na linha abre o painel lateral. |
+| `/fila` | Fila de Marcação (v0.4.0) | Aviso de data de referência; filtros de busca, status, tipo de exame, **unidade solicitante** e período — cada opção dos selects exibe a quantidade de itens à direita do nome (ex.: `Solicitação recebida (30)`), obtida em `GET /api/fila/resumo` e atualizada junto com a lista; colunas padrão `#`, `Prioridade`, `Paciente / Prontuário`, `Unidade solicitante`, `Exame(s)`, `Status` e `Tempo na fila`; menu **Colunas** com caixas de seleção persistidas em `localStorage`; paginação de 20 em 20; clique na linha abre o painel lateral. |
 | `/painel` | Painel de Gestão | Cinco KPIs (pendentes, tempo médio de validação, agendados, gargalos, taxa de erro), filtros de período/tipo e gráficos de barras/linha em SVG; link para a fila. |
 | `/relatorios` | Relatórios | Catálogo de relatórios, formulário de filtros, prévia tabular e botão "Exportar CSV". |
 | `/criterios` | Critérios de Priorização | Grade com peso/ordem/atividade por critério, campo de justificativa, botão "Salvar nova versão" e histórico de versões. |
@@ -160,6 +160,7 @@ Todos os endpoints abaixo exigem JWT no `APIRouter` e RBAC no backend. Grupos/pe
 | `POST` | `/api/solicitacoes/{id}/validacao` | Escrita | Corpo `{ justificativas?: Record<string,string> }`; trata divergências ativas e muda o status para `AGUARDANDO_CONTATO`. |
 | `POST` | `/api/solicitacoes/{id}/contatos` | Escrita | Corpo `{ canal, resultado, observacao?, operador }`; `resultado` em `ACEITE`, `RECUSA` ou `SEM_RESPOSTA`; `201`. |
 | `GET` | `/api/fila` | Leitura | Lista a fila de marcação paginada (`{ itens, total, pagina, porPagina, totalPaginas }`), com os filtros `busca`, `status`, `tipoExame`, `unidadeSolicitante` e `periodo`. |
+| `GET` | `/api/fila/resumo` | Leitura | Conta os itens por valor de cada filtro para exibir a quantidade ao lado do nome nas opções dos selects (`Solicitação recebida (30)`): `{ status, tipoExame, unidadeSolicitante, periodo }`, cada um um mapa `valor → quantidade`. Aceita os mesmos filtros de `/api/fila` e cada faceta é calculada **sem** aplicar o próprio filtro (a seleção atual não zera as demais opções); os demais filtros valem. |
 | `GET` | `/api/solicitacoes/{id}` | Leitura | Detalhe da solicitação com exames, divergências, alertas, contatos e histórico de auditoria. |
 | `POST` | `/api/solicitacoes/{id}/agendar` | Escrita | Corpo `{ slotId, autor }`; efetiva o agendamento a partir da fila (solicitação `RECEBIDA` → `AGUARDANDO_CONTATO`, cria agendamento `ATIVO`). |
 | `POST` | `/api/solicitacoes/{id}/cancelar` | Escrita | Corpo `{ justificativa, autor }`; cancela o agendamento e devolve a solicitação para `RECEBIDA` (aceita `AGUARDANDO_CONFIRMACAO`, `AGUARDANDO_REAGENDAMENTO`, `AGENDADA`). |

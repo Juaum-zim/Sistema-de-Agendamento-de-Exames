@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import * as sae from '../services/sae';
-import type { FiltroFila, ResultadoContato, ResultadoFila, Solicitacao } from '../types/sae';
+import type { FiltroFila, ResumoFila, ResultadoContato, ResultadoFila, Solicitacao } from '../types/sae';
 import { useAuthStore } from './auth';
 
 export const useSolicitacaoStore = defineStore('solicitacao', () => {
@@ -16,12 +16,19 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
   });
   const carregando = ref(false);
   const erro = ref('');
+  /** Contagem de itens por valor de cada filtro, exibida nas opções dos selects. */
+  const resumo = ref<ResumoFila | null>(null);
 
   async function carregar(): Promise<void> {
     carregando.value = true;
     erro.value = '';
     try {
-      const resultado = await sae.listarFila(filtros.value);
+      const [resultado] = await Promise.all([
+        sae.listarFila(filtros.value),
+        sae.resumirFila(filtros.value)
+          .then((resumoFila) => { resumo.value = resumoFila; })
+          .catch(() => undefined),
+      ]);
       solicitacoes.value = resultado.itens;
       paginacao.value = {
         total: resultado.total,
@@ -178,6 +185,7 @@ export const useSolicitacaoStore = defineStore('solicitacao', () => {
     selecionada,
     filtros,
     paginacao,
+    resumo,
     carregando,
     erro,
     carregar,

@@ -37,6 +37,7 @@
         v-model:periodo="store.filtros.periodo"
         :tipos-exame="tiposExame"
         :unidades-solicitantes="unidadesSolicitantes"
+        :resumo="store.resumo"
         @filtrar="store.aoFiltrar"
       />
 

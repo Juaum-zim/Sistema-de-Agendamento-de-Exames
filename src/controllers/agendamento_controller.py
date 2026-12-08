@@ -1389,19 +1389,16 @@ async def _solicitacao_para_dict(db: AsyncSession, solicitacao: Solicitacao) -> 
     }
 
 
-async def listar_fila(
-    db: AsyncSession,
+def _condicoes_fila(
     *,
     busca: Optional[str] = None,
     status_filtro: Optional[str] = None,
     tipo_exame: Optional[str] = None,
     unidade_solicitante: Optional[str] = None,
     periodo: Optional[str] = None,
-    pagina: int = 1,
-    por_pagina: int = 20,
-) -> Dict[str, Any]:
-    """Lista a fila paginada, ordenada por pontuação e data de recebimento."""
-    condicoes = [Solicitacao.deleted_at.is_(None)]
+) -> List[Any]:
+    """Monta as condições de filtro compartilhadas pela fila e pelo seu resumo."""
+    condicoes: List[Any] = [Solicitacao.deleted_at.is_(None)]
     if busca and busca.strip():
         termo = f"%{busca.strip().lower()}%"
         condicoes.append(
@@ -1426,6 +1423,28 @@ async def listar_fila(
             horas = None
         if horas:
             condicoes.append(Solicitacao.recebida_em >= _agora() - timedelta(hours=horas))
+    return condicoes
+
+
+async def listar_fila(
+    db: AsyncSession,
+    *,
+    busca: Optional[str] = None,
+    status_filtro: Optional[str] = None,
+    tipo_exame: Optional[str] = None,
+    unidade_solicitante: Optional[str] = None,
+    periodo: Optional[str] = None,
+    pagina: int = 1,
+    por_pagina: int = 20,
+) -> Dict[str, Any]:
+    """Lista a fila paginada, ordenada por pontuação e data de recebimento."""
+    condicoes = _condicoes_fila(
+        busca=busca,
+        status_filtro=status_filtro,
+        tipo_exame=tipo_exame,
+        unidade_solicitante=unidade_solicitante,
+        periodo=periodo,
+    )
 
     total = int(
         await db.scalar(select(func.count()).select_from(Solicitacao).where(*condicoes)) or 0
@@ -1448,6 +1467,92 @@ async def listar_fila(
         "pagina": pagina,
         "porPagina": por_pagina,
         "totalPaginas": total_paginas,
+    }
+
+
+async def resumo_fila(
+    db: AsyncSession,
+    *,
+    busca: Optional[str] = None,
+    status_filtro: Optional[str] = None,
+    tipo_exame: Optional[str] = None,
+    unidade_solicitante: Optional[str] = None,
+    periodo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Conta os itens da fila por valor de cada filtro (faceta).
+
+    Cada faceta é calculada **sem** aplicar o próprio filtro: assim a seleção
+    atual não zera as demais opções e o operador enxerga, por exemplo,
+    "Solicitação recebida (30)" considerando os demais filtros ativos.
+    """
+
+    async def contar_por(coluna: Any, condicoes: List[Any]) -> Dict[str, int]:
+        linhas = await db.execute(
+            select(coluna, func.count()).where(*condicoes).group_by(coluna)
+        )
+        return {
+            str(chave): int(quantidade)
+            for chave, quantidade in linhas.all()
+            if chave is not None
+        }
+
+    condicoes_status = _condicoes_fila(
+        busca=busca,
+        tipo_exame=tipo_exame,
+        unidade_solicitante=unidade_solicitante,
+        periodo=periodo,
+    )
+    condicoes_tipo = _condicoes_fila(
+        busca=busca,
+        status_filtro=status_filtro,
+        unidade_solicitante=unidade_solicitante,
+        periodo=periodo,
+    )
+    condicoes_unidade = _condicoes_fila(
+        busca=busca,
+        status_filtro=status_filtro,
+        tipo_exame=tipo_exame,
+        periodo=periodo,
+    )
+    condicoes_periodo = _condicoes_fila(
+        busca=busca,
+        status_filtro=status_filtro,
+        tipo_exame=tipo_exame,
+        unidade_solicitante=unidade_solicitante,
+    )
+
+    status_contagem = await contar_por(Solicitacao.status, condicoes_status)
+    tipo_contagem = await contar_por(Solicitacao.tipo_exame, condicoes_tipo)
+    unidade_contagem = await contar_por(Solicitacao.setor_solicitante, condicoes_unidade)
+
+    # Períodos são faixas acumuladas (24 h ⊂ 72 h ⊂ 7 dias ⊂ 30 dias), então
+    # cada uma vira uma contagem própria com o recorte de tempo correspondente.
+    periodo_contagem: Dict[str, int] = {
+        "todos": int(
+            await db.scalar(
+                select(func.count()).select_from(Solicitacao).where(*condicoes_periodo)
+            )
+            or 0
+        )
+    }
+    for horas in (24, 72, 168, 720):
+        periodo_contagem[str(horas)] = int(
+            await db.scalar(
+                select(func.count())
+                .select_from(Solicitacao)
+                .where(
+                    *condicoes_periodo,
+                    Solicitacao.recebida_em >= _agora() - timedelta(hours=horas),
+                )
+            )
+            or 0
+        )
+
+    return {
+        "status": status_contagem,
+        "tipoExame": tipo_contagem,
+        "unidadeSolicitante": unidade_contagem,
+        "periodo": periodo_contagem,
     }
 
 

@@ -20,6 +20,7 @@ import type {
   ResultadoContato,
   ResultadoFila,
   ResultadoRelatorio,
+  ResumoFila,
   Solicitacao,
   UsuarioEquipe,
   VersaoCriterios,
@@ -123,6 +124,42 @@ export async function listarFila(filtros: FiltroFila): Promise<ResultadoFila> {
     pagina,
     porPagina,
     totalPaginas,
+  };
+}
+
+/**
+ * Contagem de itens por valor de cada filtro da fila.
+ * Cada faceta é calculada sem aplicar o próprio filtro, para que a seleção
+ * atual não zere as demais opções dos selects (ex.: "Solicitação recebida (30)").
+ */
+export async function resumirFila(filtros: FiltroFila): Promise<ResumoFila> {
+  if (!USAR_MOCKS) {
+    const { data } = await api.get<ResumoFila>('/api/fila/resumo', { params: filtros });
+    return data;
+  }
+  await pausa();
+  const contar = (itens: Solicitacao[], chave: (item: Solicitacao) => string): Record<string, number> =>
+    itens.reduce<Record<string, number>>((acervo, item) => {
+      const grupo = chave(item);
+      acervo[grupo] = (acervo[grupo] ?? 0) + 1;
+      return acervo;
+    }, {});
+
+  const porStatus = filaCompleta({ ...filtros, status: '' });
+  const porTipo = filaCompleta({ ...filtros, tipoExame: '' });
+  const porUnidade = filaCompleta({ ...filtros, unidadeSolicitante: '' });
+  const porPeriodo = filaCompleta({ ...filtros, periodo: 'todos' });
+
+  const periodo: Record<string, number> = { todos: porPeriodo.length };
+  for (const horas of ['24', '72', '168', '720']) {
+    periodo[horas] = porPeriodo.filter((item) => filtrarPorPeriodo(item, horas)).length;
+  }
+
+  return {
+    status: contar(porStatus, (item) => item.status),
+    tipoExame: contar(porTipo, (item) => item.tipoExame),
+    unidadeSolicitante: contar(porUnidade, (item) => item.setorSolicitante),
+    periodo,
   };
 }
 

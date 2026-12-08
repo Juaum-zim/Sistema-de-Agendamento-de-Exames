@@ -237,6 +237,18 @@ export interface ResultadoFila {
   totalPaginas: number;
 }
 
+/**
+ * Contagem de itens por valor de cada filtro da fila (contrato de
+ * `GET /api/fila/resumo`). Cada faceta é calculada sem aplicar o próprio
+ * filtro, para exibir "Solicitação recebida (30)" nas opções dos selects.
+ */
+export interface ResumoFila {
+  status: Record<string, number>;
+  tipoExame: Record<string, number>;
+  unidadeSolicitante: Record<string, number>;
+  periodo: Record<string, number>;
+}
+
 export interface CriterioPriorizacao {
   id: string;
   chave: string;

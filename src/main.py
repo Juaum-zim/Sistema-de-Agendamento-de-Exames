@@ -109,7 +109,7 @@ if os.path.exists(assets_dir):
 if os.path.exists(static_dir):
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 # Roteadores da API
-from .routers import paciente, auth, admin, health, integracoes, agendamentos
+from .routers import paciente, auth, admin, health, integracoes, agendamentos, painel
 app.include_router(health.router)
 app.include_router(paciente.router)
 app.include_router(auth.router)
@@ -121,6 +121,8 @@ app.include_router(integracoes.router)
 app.include_router(agendamentos.router)
 app.include_router(agendamentos.solicitacoes_router)
 app.include_router(agendamentos.fila_router)
+# Painel de Gestão (JWT no roteador + RBAC restrito no endpoint).
+app.include_router(painel.painel_router)
 
 @app.get("/{full_path:path}")
 async def serve_frontend(full_path: str):

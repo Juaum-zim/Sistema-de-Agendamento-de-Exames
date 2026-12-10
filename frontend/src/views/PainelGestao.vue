@@ -23,6 +23,14 @@
             >
               Atualizar
             </Button>
+            <Button
+              variant="primary"
+              :loading="gerandoPdf"
+              :disabled="store.carregando || !store.indicadores"
+              @click="exportarPdf"
+            >
+              Gerar PDF
+            </Button>
           </div>
         </div>
 
@@ -86,6 +94,11 @@
 
       <p v-if="store.erro" class="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
         {{ store.erro }}
+      </p>
+
+      <p v-if="erroPdf" class="mt-3 flex flex-wrap items-center gap-3 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        {{ erroPdf }}
+        <Button variant="secondary" size="sm" @click="imprimirVisao">Imprimir visão</Button>
       </p>
 
       <div
@@ -307,6 +320,7 @@ import { ROTULOS_STATUS, type Indicadores } from '../types/sae';
 import { CORES, CORES_DESFECHO } from '../utils/chart';
 import { formatarDataHora } from '../utils/format';
 import { alternarOrdenacao, ordenarPor, type Ordenacao } from '../utils/ordenar';
+import { gerarPdf, imprimirVisao } from '../utils/pdf';
 
 const store = usePainelStore();
 const tiposExame = tiposExameDisponiveis;
@@ -499,6 +513,37 @@ const filtrosAtivos = computed<ChipFiltro[]>(() => {
   }
   return chips;
 });
+
+/** Descrição textual do recorte, impressa no cabeçalho do PDF. */
+function descricaoRecorte(): string {
+  const partes = [ROTULOS_PERIODO[store.filtros.periodo] ?? store.filtros.periodo];
+  if (store.filtros.tipoExame) partes.push(`tipo ${store.filtros.tipoExame}`);
+  if (store.filtros.unidadeSolicitante) partes.push(`unidade ${store.filtros.unidadeSolicitante}`);
+  if (store.filtros.status) partes.push(`status ${rotuloStatus(store.filtros.status)}`);
+  return partes.join(' · ');
+}
+
+const gerandoPdf = ref(false);
+const erroPdf = ref('');
+
+async function exportarPdf(): Promise<void> {
+  const alvo = document.getElementById('visao-painel');
+  if (!alvo) return;
+  gerandoPdf.value = true;
+  erroPdf.value = '';
+  try {
+    await gerarPdf(alvo, {
+      titulo: 'Painel de Gestão — SAE-HC',
+      subtitulo: `Recorte: ${descricaoRecorte()} · referência AGHUX ${formatarDataHora(REFERENCIA_EM)}`,
+      nomeArquivo: `painel-gestao-${new Date().toISOString().slice(0, 10)}`,
+    });
+  } catch (e) {
+    console.error('Falha ao gerar o PDF do painel:', e);
+    erroPdf.value = 'Não foi possível capturar a visão para o PDF. Use a impressão do navegador.';
+  } finally {
+    gerandoPdf.value = false;
+  }
+}
 
 onMounted(() => {
   void store.carregar();

@@ -37,6 +37,84 @@
   --shadow-paper: 0 2px 2px 0 rgba(204, 197, 185, 0.5);
 }
 
+/**
+ * Exportação em PDF do Painel de Gestão.
+ *
+ * O html2canvas (1.4) não interpreta `oklch()`, formato em que o Tailwind v4
+ * emite as cores padrão. Dentro do contêiner capturado as variáveis voltam a
+ * valores hex equivalentes: na tela nada muda, mas a captura consegue ler as
+ * cores. As cores `paper-*` já são hex e não precisam de tratamento.
+ */
+.pdf-cores {
+  --color-white: #ffffff;
+  --color-gray-50: #f9fafb;
+  --color-gray-100: #f3f4f6;
+  --color-gray-200: #e5e7eb;
+  --color-gray-300: #d1d5db;
+  --color-gray-400: #9ca3af;
+  --color-gray-500: #6b7280;
+  --color-gray-600: #4b5563;
+  --color-gray-700: #374151;
+  --color-gray-800: #1f2937;
+  --color-gray-900: #111827;
+  --color-slate-100: #f1f5f9;
+  --color-slate-700: #334155;
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-700: #b45309;
+  --color-amber-800: #92400e;
+  --color-amber-900: #78350f;
+  --color-red-50: #fef2f2;
+  --color-red-100: #fee2e2;
+  --color-red-200: #fecaca;
+  --color-red-400: #f87171;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-red-800: #991b1b;
+  --color-orange-100: #ffedd5;
+  --color-orange-600: #ea580c;
+  --color-orange-700: #c2410c;
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-100: #d1fae5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065f46;
+  --color-emerald-900: #064e3b;
+  --color-sky-100: #e0f2fe;
+  --color-sky-700: #0369a1;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-700: #4338ca;
+  --color-indigo-800: #3730a3;
+  --color-blue-100: #dbeafe;
+  --color-blue-800: #1d4ed8;
+  --color-purple-100: #f3e8ff;
+  --color-purple-800: #6d28d9;
+}
+
+/* Impressão (plano B do "Gerar PDF"): só o conteúdo, sem chrome da aplicação. */
+@media print {
+  [data-pdf-oculto] {
+    display: none !important;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .app-shell,
+  .app-conteudo {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
+
 @layer components {
   .container {
     width: 100%;

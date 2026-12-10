@@ -1,7 +1,7 @@
 <template>
-  <div class="relative h-screen overflow-hidden md:flex">
+  <div class="relative h-screen overflow-hidden md:flex app-shell">
     <!-- Mobile Menu Header -->
-    <div class="bg-paper-sidebar text-gray-100 flex justify-between md:hidden shrink-0">
+    <div data-pdf-oculto class="bg-paper-sidebar text-gray-100 flex justify-between md:hidden shrink-0">
       <router-link to="/" class="block p-4 text-white font-bold">{{ SYSTEM_TITLE }}</router-link>
       <button @click="sidebarOpen = !sidebarOpen" class="p-4 focus:outline-none focus:bg-paper-active-link" aria-label="Abrir menu">
         <Bars3Icon class="h-6 w-6" />
@@ -10,6 +10,7 @@
 
     <!-- Sidebar (Expansível / Recolhível) -->
     <aside
+      data-pdf-oculto
       :class="[
         sidebarOpen ? 'translate-x-0' : '-translate-x-full',
         isCollapsed ? 'md:w-20' : 'md:w-64'
@@ -74,8 +75,8 @@
     </aside>
 
     <!-- Content -->
-    <div class="flex-1 flex flex-col bg-paper-bg overflow-y-auto h-full">
-      <header class="flex justify-between items-center p-6 bg-white/80 backdrop-blur-md border-b border-gray-300 sticky top-0 z-10">
+    <div class="flex-1 flex flex-col bg-paper-bg overflow-y-auto h-full app-conteudo">
+      <header data-pdf-oculto class="flex justify-between items-center p-6 bg-white/80 backdrop-blur-md border-b border-gray-300 sticky top-0 z-10">
         <div>
           <h1 class="text-2xl font-semibold text-paper-text">{{ $route.name }}</h1>
         </div>

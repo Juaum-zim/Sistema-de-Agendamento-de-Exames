@@ -39,6 +39,7 @@ export const ROTULOS_STATUS: Record<StatusSolicitacao, string> = {
 };
 
 export type ResultadoContato = 'ACEITE' | 'RECUSA' | 'SEM_RESPOSTA';
+export type ResultadoRegistroContato = ResultadoContato | 'MENSAGEM_ENVIADA';
 export type CategoriaAuditoria = 'SEGURANCA' | 'NEGOCIO_CLINICO' | 'CONFIGURACAO';
 
 export interface Alerta {
@@ -67,7 +68,7 @@ export interface Contato {
   id: string;
   realizadoEm: string;
   canal: string;
-  resultado: ResultadoContato;
+  resultado: ResultadoRegistroContato;
   operador: string;
   observacao: string;
 }

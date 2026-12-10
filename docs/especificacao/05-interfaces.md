@@ -20,7 +20,7 @@ O menu lateral agrupa **Operação** (Fila, Agendamentos), **Gestão** (Painel, 
 Áreas do painel:
 1. **Dados cadastrados no AGHUX:** somente campos presentes no export — nome, prontuário, telefone, cidade/UF, unidade e solicitante, data da solicitação e exames. Não há mais a tabela "Conferência: formulário × AGHUX" e nenhum CPF/CNS ou endereço é inventado.
 2. **Divergências pendentes:** seção nova, exibida **somente** quando existe alguma divergência não tratada; mostra campo, valor do formulário e valor do AGHUX, sem repetir divergências já tratadas. Alertas permanecem em seção própria.
-3. **Ações do operador:** "Corrigir e validar" (assinatura eletrônica), seleção do retorno com "Registrar contato" (Aceite, Recusa ou Sem resposta) e **"Efetuar marcação"**, que leva a `/agendamentos?solicitacao=<id>&busca=<prontuário>` com os dados preenchidos.
+3. **Ações do operador:** "Corrigir e validar" (assinatura eletrônica), seleção do retorno com "Registrar contato" (Aceite, Recusa ou Sem resposta), **"Efetuar marcação"**, que leva a `/agendamentos?solicitacao=<id>&busca=<prontuário>` com os dados preenchidos, e **"WhatsApp"** (v0.9.0), que abre o click-to-chat (`wa.me`) com a mensagem pronta para o paciente e registra o envio na solicitação.
 4. **Histórico:** linha do tempo com autor, data/hora, ação e categoria de auditoria.
 
 Regras de exibição/ação: a seção de divergências desaparece quando todas foram tratadas; aceite muda o status para **Aguardando confirmação**, enquanto recusa ou sem resposta muda para **Aguardando reagendamento**; o operador não vê controles de alteração de prioridade. "Efetuar marcação" apenas encaminha para a fila de agendamento — a reserva depende das pré-condições validadas no backend e nunca bypassa capacidade/confito.
@@ -49,10 +49,12 @@ stateDiagram-v2
   RECEBIDA --> AGUARDANDO_CONTATO: validada sem divergência
   PENDENTE_CORRECAO --> AGUARDANDO_CONTATO: corrigir e validar
   AGUARDANDO_CONTATO --> AGUARDANDO_CONFIRMACAO: aceite registrado
+  AGUARDANDO_CONTATO --> AGUARDANDO_CONFIRMACAO: envio WhatsApp registrado
   AGUARDANDO_CONTATO --> AGUARDANDO_REAGENDAMENTO: recusa ou sem resposta
   AGUARDANDO_CONFIRMACAO --> AGENDADA: confirmação da proposta/vaga
   AGUARDANDO_CONFIRMACAO --> AGUARDANDO_REAGENDAMENTO: não confirmação ou proposta cancelada
   AGUARDANDO_REAGENDAMENTO --> AGUARDANDO_CONFIRMACAO: nova proposta com aceite
+  AGUARDANDO_REAGENDAMENTO --> AGUARDANDO_CONFIRMACAO: envio WhatsApp registrado
   AGENDADA --> AGENDADA: remarcação justificada
   AGENDADA --> CANCELADA: cancelamento justificado
   CANCELADA --> RECEBIDA: reagendamento com justificativa
@@ -126,6 +128,7 @@ As rotas abaixo permanecem documentadas para entregas seguintes; o backend impla
 | `GET` | `/api/solicitacoes/{id}/historico` | Operador, Chefia, Área Gestora | Trilha cronológica da solicitação. |
 | `POST` | `/api/solicitacoes/{id}/validacao` | Operador, Chefia (implementado na v0.3.0) | Correção/validação com assinatura eletrônica; marca divergências como tratadas e muda o status para `AGUARDANDO_CONTATO`. |
 | `POST` | `/api/solicitacoes/{id}/contatos` | Operador, Chefia (atualizado na v0.4.0) | Registra aceite, recusa ou sem resposta; `201`, com `422` se a solicitação não estiver em `AGUARDANDO_CONTATO`, `AGUARDANDO_CONFIRMACAO` ou `AGUARDANDO_REAGENDAMENTO`. Aceite → `AGUARDANDO_CONFIRMACAO`; recusa/sem resposta → `AGUARDANDO_REAGENDAMENTO`. |
+| `POST` | `/api/solicitacoes/{id}/whatsapp-envio` | Escrita (v0.9.0) | Corpo `{ operador, observacao? }`; registra o envio da mensagem montada no WhatsApp (click-to-chat) e move para `AGUARDANDO_CONFIRMACAO`; `201`, `422` com divergências pendentes ou status fora de `AGUARDANDO_CONTATO`/`AGUARDANDO_CONFIRMACAO`/`AGUARDANDO_REAGENDAMENTO`, `403` para perfil somente-leitura. Cria contato `WHATSAPP`/`MENSAGEM_ENVIADA` e audita `ENVIAR_MENSAGEM_WHATSAPP` sem telefone ou texto livre (LGPD). |
 | `POST` | `/api/agendamentos` | Operador, Chefia (atualizado na v0.4.0) | Reserva a vaga escolhida como `ATIVO` após as pré-condições; `201`, `422` sem aceite/divergências tratadas, `409` em conflito ou vaga esgotada. Substitui o contrato antes previsto em `POST /api/solicitacoes/{id}/agendamento`. |
 | `POST` | `/api/solicitacoes/{id}/fila-excecao` | Área Gestora | Altera posição com justificativa obrigatória; `400` sem justificativa. |
 | `GET` | `/api/relatorios/{relatorioId}` | Chefia, Área Gestora | Linhas filtradas para prévia/CSV. |

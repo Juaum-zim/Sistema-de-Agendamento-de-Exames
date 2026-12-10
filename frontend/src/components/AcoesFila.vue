@@ -48,6 +48,15 @@
       Reagendado
     </Button>
     <Button
+      v-if="podeEnviarWhatsApp"
+      variant="info"
+      :size="tamanho"
+      title="Enviar mensagem no WhatsApp (click-to-chat)"
+      @click="abrir('enviarWhatsApp')"
+    >
+      WhatsApp
+    </Button>
+    <Button
       v-if="status !== 'CANCELADA' && podeEditar"
       variant="danger"
       :size="tamanho"
@@ -64,6 +73,41 @@
       </template>
 
       <p>{{ config.mensagem }}</p>
+
+      <div v-if="acao === 'enviarWhatsApp'" class="mt-4 space-y-3">
+        <div class="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+          <p>
+            Destinatário: <strong>{{ destinatarioWhatsApp }}</strong>
+          </p>
+          <p class="mt-1">
+            O WhatsApp será aberto com a mensagem abaixo; o envio fica registrado na
+            solicitação e o status passa para "Aguardando confirmação".
+          </p>
+        </div>
+        <div
+          v-if="divergenciasPendentes > 0"
+          class="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
+          Corrija e valide as divergências pendentes antes de enviar a mensagem.
+        </div>
+        <div
+          v-else-if="!telefoneWhatsApp"
+          class="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"
+        >
+          Telefone não identificado — o WhatsApp abrirá sem número para escolha manual do contato.
+        </div>
+        <div>
+          <label class="form-label" :for="`${uid}-mensagem`">Mensagem para o paciente</label>
+          <textarea
+            :id="`${uid}-mensagem`"
+            v-model="mensagemPaciente"
+            class="form-control"
+            rows="4"
+            :disabled="processando"
+          ></textarea>
+          <p class="mt-1 text-xs text-gray-500">Sem CPF, CNS ou prontuário na mensagem (LGPD).</p>
+        </div>
+      </div>
 
       <div v-if="acao === 'corrigirValidar'" class="mt-4">
         <label class="form-label" :for="`${uid}-descricao`">Descrição da correção</label>
@@ -148,6 +192,7 @@ import { computed, ref } from 'vue';
 import { useToast } from 'vue-toastification';
 import { useSolicitacaoStore } from '../stores/solicitacao';
 import type { Solicitacao } from '../types/sae';
+import { gerarLinkWhatsApp, montarMensagemWhatsApp, normalizarTelefoneWhatsApp } from '../utils/whatsapp';
 import Button from './Button.vue';
 import Modal from './Modal.vue';
 import ToastDesfazer from './ToastDesfazer.vue';
@@ -169,6 +214,7 @@ type AcaoFila =
   | 'marcacaoRealizada'
   | 'corrigirValidar'
   | 'contatoEfetuado'
+  | 'enviarWhatsApp'
   | 'aceiteConfirmacao'
   | 'recusaConfirmacao'
   | 'semResposta'
@@ -200,6 +246,14 @@ const CONFIGURACOES: Record<AcaoFila, ConfiguracaoAcao> = {
     mensagem: 'Registra o contato realizado com o paciente. O status passa a "Aguardando confirmação".',
     rotuloConfirmar: 'Registrar contato',
     descricaoToast: 'Contato efetuado',
+  },
+  enviarWhatsApp: {
+    titulo: 'Enviar mensagem no WhatsApp',
+    mensagem:
+      'O click-to-chat abre o WhatsApp com a mensagem pronta para o paciente. '
+      + 'O envio fica registrado e a solicitação passa para "Aguardando confirmação".',
+    rotuloConfirmar: 'Abrir WhatsApp',
+    descricaoToast: 'WhatsApp aberto e envio registrado',
   },
   aceiteConfirmacao: {
     titulo: 'Aceite da confirmação',
@@ -238,12 +292,30 @@ const acao = ref<AcaoFila | null>(null);
 const descricao = ref('');
 const dataContato = ref('');
 const observacao = ref('');
+const mensagemPaciente = ref('');
 const etapaCancelamento = ref<1 | 2>(1);
 const processando = ref(false);
 
 const status = computed(() => props.solicitacao.status);
 
 const temAcoes = computed(() => status.value !== 'CANCELADA');
+
+/** Estados que permitem o envio de mensagem via WhatsApp (espelha o backend). */
+const STATUS_WHATSAPP = new Set<string>([
+  'AGUARDANDO_CONTATO',
+  'AGUARDANDO_CONFIRMACAO',
+  'AGUARDANDO_REAGENDAMENTO',
+]);
+
+const podeEnviarWhatsApp = computed(() => props.podeEditar && STATUS_WHATSAPP.has(status.value));
+
+const divergenciasPendentes = computed(
+  () => props.solicitacao.divergencias.filter((divergencia) => !divergencia.tratada).length,
+);
+
+const telefoneWhatsApp = computed(() => normalizarTelefoneWhatsApp(props.solicitacao.telefone));
+
+const destinatarioWhatsApp = computed(() => props.solicitacao.telefone || 'Não informado');
 
 const config = computed<ConfiguracaoAcao>(() =>
   acao.value ? CONFIGURACOES[acao.value] : CONFIGURACOES.marcacaoRealizada);
@@ -261,6 +333,8 @@ const podeConfirmar = computed(() => {
       return descricao.value.trim().length > 0;
     case 'contatoEfetuado':
       return dataContato.value.length > 0;
+    case 'enviarWhatsApp':
+      return divergenciasPendentes.value === 0 && mensagemPaciente.value.trim().length > 0;
     case 'cancelarRequisicao':
       return etapaCancelamento.value === 2 || descricao.value.trim().length > 0;
     default:
@@ -278,6 +352,9 @@ function abrir(tipo: AcaoFila): void {
   acao.value = tipo;
   descricao.value = '';
   observacao.value = '';
+  mensagemPaciente.value = tipo === 'enviarWhatsApp'
+    ? montarMensagemWhatsApp(props.solicitacao)
+    : '';
   dataContato.value = tipo === 'contatoEfetuado' ? agoraLocal() : '';
   etapaCancelamento.value = 1;
 }
@@ -343,6 +420,15 @@ async function confirmar(): Promise<void> {
     case 'contatoEfetuado':
       ok = await store.contatoEfetuado(id, dataContato.value);
       break;
+    case 'enviarWhatsApp': {
+      // Abre o click-to-chat ainda no gesto do clique (evita bloqueio de
+      // popup) e registra o envio; sem telefone válido, wa.me sem número.
+      const link = gerarLinkWhatsApp(props.solicitacao.telefone, mensagemPaciente.value.trim())
+        ?? 'https://wa.me/';
+      window.open(link, '_blank', 'noopener,noreferrer');
+      ok = await store.enviarWhatsApp(id);
+      break;
+    }
     case 'aceiteConfirmacao':
       ok = await store.aceitarConfirmacao(id, observacao.value.trim() || undefined);
       break;
@@ -368,6 +454,12 @@ async function confirmar(): Promise<void> {
 
   const mensagem = CONFIGURACOES[tipo].descricaoToast;
   acao.value = null;
+  if (tipo === 'enviarWhatsApp') {
+    // Sem toast de desfazer: o backend grava auditoria do envio e não expõe
+    // reversão para esta ação.
+    toast.success(`${mensagem}. Solicitação em Aguardando confirmação.`);
+    return;
+  }
   exibirToastDesfazer(mensagem, () => {
     void desfazer(id);
   });

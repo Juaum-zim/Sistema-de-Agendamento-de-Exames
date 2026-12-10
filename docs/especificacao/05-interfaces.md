@@ -5,7 +5,7 @@
 | Rota | Tela | Elementos principais |
 | :--- | :--- | :--- |
 | `/fila` | Fila de Marcação (v0.4.0) | Aviso de data de referência; filtros de busca, status, tipo de exame, **unidade solicitante** e período aplicados assim que selecionados (a busca, após uma breve pausa; não há botão "Filtrar") — cada opção dos selects exibe a quantidade de itens à direita do nome (ex.: `Solicitação recebida (30)`), obtida em `GET /api/fila/resumo` e atualizada junto com a lista; colunas padrão `#`, `Prioridade`, `Paciente / Prontuário`, `Unidade solicitante`, `Exame(s)`, `Status` e `Tempo na fila`; menu **Colunas** com caixas de seleção persistidas em `localStorage`; paginação de 20 em 20; clique na linha abre o painel lateral. |
-| `/painel` | Painel de Gestão | Cinco KPIs (pendentes, tempo médio de validação, agendados, gargalos, taxa de erro), filtros de período/tipo e gráficos de barras/linha em SVG; link para a fila. |
+| `/painel` | Painel de Gestão (v0.8.0) | Seis cards de KPI (pendentes, tempo médio de validação, agendados, taxa de conversão, taxa de erro pós-envio e gargalos), gráficos interativos em Chart.js — evolução diária recebidas × agendadas, **donut de status com drill-down** (clicar num segmento recorta o painel inteiro e vira chip removível) e volume por tipo de exame —, quatro tabelas com ordenação por clique no cabeçalho (top unidades solicitantes, aging por prioridade, gargalos da fila e desfechos de contato com barra proporcional), filtros de período/tipo/unidade aplicados assim que selecionados, botões **Atualizar** e **Gerar PDF** (captura da visão atual em A4, multipaginada, com fallback para a impressão do navegador) e link para a fila. |
 | `/relatorios` | Relatórios | Catálogo de relatórios, formulário de filtros, prévia tabular e botão "Exportar CSV". |
 | `/criterios` | Critérios de Priorização | Grade com peso/ordem/atividade por critério, campo de justificativa, botão "Salvar nova versão" e histórico de versões. |
 | `/equipe` | Equipe e Perfis | Lista de usuários locais, campo de login com botão "Consultar AD", perfil, lotação, situação ativo/inativo e histórico de alterações. |
@@ -128,7 +128,6 @@ As rotas abaixo permanecem documentadas para entregas seguintes; o backend impla
 | `POST` | `/api/solicitacoes/{id}/contatos` | Operador, Chefia (atualizado na v0.4.0) | Registra aceite, recusa ou sem resposta; `201`, com `422` se a solicitação não estiver em `AGUARDANDO_CONTATO`, `AGUARDANDO_CONFIRMACAO` ou `AGUARDANDO_REAGENDAMENTO`. Aceite → `AGUARDANDO_CONFIRMACAO`; recusa/sem resposta → `AGUARDANDO_REAGENDAMENTO`. |
 | `POST` | `/api/agendamentos` | Operador, Chefia (atualizado na v0.4.0) | Reserva a vaga escolhida como `ATIVO` após as pré-condições; `201`, `422` sem aceite/divergências tratadas, `409` em conflito ou vaga esgotada. Substitui o contrato antes previsto em `POST /api/solicitacoes/{id}/agendamento`. |
 | `POST` | `/api/solicitacoes/{id}/fila-excecao` | Área Gestora | Altera posição com justificativa obrigatória; `400` sem justificativa. |
-| `GET` | `/api/painel/indicadores` | Chefia, Área Gestora | KPIs e séries do período. |
 | `GET` | `/api/relatorios/{relatorioId}` | Chefia, Área Gestora | Linhas filtradas para prévia/CSV. |
 | `GET` | `/api/criterios-priorizacao` | Todos os perfis internos | Critérios da versão vigente e histórico de versões. |
 | `POST` | `/api/criterios-priorizacao/versoes` | Área Gestora | Salva nova versão com justificativa. |
@@ -317,6 +316,55 @@ interface ResultadoFila {
 ```
 
 `periodo` (`24`, `72`, `168`, `720` ou `todos`) é calculado em relação a `referenciaEm` (`2026-11-25T16:05:34.227`) enquanto `VITE_USE_MOCKS=true`. A busca inclui `prontuario` e `codigoSolicitacaoAghux`; `unidadeSolicitante` filtra pelo setor solicitante. Solicitações com mais de um `codigo_exame` no export aparecem uma única vez, com `itensExame[]`.
+
+### 5.4 Painel de Gestão (implementado em v0.8.0)
+
+`GET /api/painel/indicadores` alimenta a rota `/painel`. O `APIRouter` (`src/routers/painel.py`) é default-private — JWT no nível do construtor — e o endpoint aplica RBAC próprio restrito a `CHEFIA`, `AREA_GESTORA`, `ADMIN_TI` e `GLO-SEC-HCPE-SETISD`: `401` sem token e `403` com `{"detail": "Perfil sem permissão para consultar o painel de gestão."}` para os demais. É apenas leitura: nenhum registro é gravado em `audit_logs` e não há migração nova. Os filtros reaproveitam `_condicoes_fila`, o mesmo usado pela fila, para que painel e fila enxerguem o mesmo recorte.
+
+| Parâmetro | Valores | Efeito |
+| :--- | :--- | :--- |
+| `periodo` | `24`, `72`, `168`, `720`, `todos` (padrão `168` no frontend) | recorta as solicitações por `recebida_em`; nas métricas de evento (agendamentos e contatos) a janela incide sobre a data do próprio evento. |
+| `tipoExame` | texto livre | igualdade exata com `tipo_exame`. |
+| `status` | chave de status (`RECEBIDA`, `AGENDADA`, ...) | igualdade exata com `status`. |
+| `unidadeSolicitante` | texto livre | igualdade exata com `setor_solicitante`. |
+
+Resposta em camelCase:
+
+```json
+{
+  "pendentes": 3,
+  "tempoMedioValidacao": 26,
+  "agendados": 1,
+  "taxaErro": 20,
+  "taxaConversao": 20,
+  "tempoMedioAgendamento": 49,
+  "gargalos": [{ "etapa": "AGUARDANDO_CONFIRMACAO", "unidadeSolicitante": "ORTOPEDIA", "horas": 10, "quantidade": 1 }],
+  "porTipo": [{ "rotulo": "Imagem", "valor": 2 }],
+  "porPrioridade": [{ "rotulo": "ALTA", "valor": 2 }],
+  "porStatus": [{ "rotulo": "RECEBIDA", "valor": 1 }],
+  "evolucao": [{ "rotulo": "25/11", "valor": 3 }],
+  "evolucaoAgendadas": [{ "rotulo": "25/11", "valor": 1 }],
+  "topUnidades": [{ "unidade": "CARDIOLOGIA", "pendentes": 2, "taxaErro": 50, "tempoMedioValidacao": 13 }],
+  "agingPrioridade": [{ "faixa": "ALTA", "quantidade": 2, "minHoras": 10, "mediaHoras": 20, "maxHoras": 30 }],
+  "desfechosContato": [{ "resultado": "ACEITE", "quantidade": 1 }]
+}
+```
+
+Semântica dos campos (Seção 8 de `00-validacao-negocio.md`):
+
+- `pendentes`: solicitações do recorte fora de `AGENDADA` e `CANCELADA`.
+- `tempoMedioValidacao`: média de horas entre `recebida_em` e o evento `VALIDAR_DIVERGENCIAS` da trilha de auditoria — não existe coluna `validado_em` e, sem trilha, a amostra fica fora da média.
+- `agendados`: agendamentos criados dentro do período (métrica de evento); `tempoMedioAgendamento` é a média de `agendamentos.criado_em − solicitacoes.recebida_em`.
+- `taxaErro`: percentual de solicitações do recorte com divergência ou alerta registrados.
+- `taxaConversao`: percentual das recebidas no recorte que já têm agendamento `ATIVO` ou `CONCLUIDO`.
+- `gargalos`: idade média (`agora − atualizado_em`) agrupada por etapa × unidade, top 5, ordenado da maior espera para a menor.
+- `topUnidades`: top 10 unidades por pendentes; `taxaErro` e `tempoMedioValidacao` são recalculados dentro de cada unidade.
+- `agingPrioridade`: mínimo, médio e máximo de horas desde `recebida_em`, por faixa de prioridade, na ordem `ALTA`, `MEDIA`, `BAIXA`.
+- `desfechosContato`: contatos do período agrupados por `resultado` (`ACEITE`, `RECUSA`, `SEM_RESPOSTA`), nessa ordem.
+- `evolucao` / `evolucaoAgendadas`: recebidas e agendadas por dia civil (UTC), nas 7 últimas datas com dados, com os mesmos rótulos nas duas séries.
+- `porStatus`, `porTipo`, `porPrioridade` e `gargalos[].etapa` voltam como **chaves brutas**; a tradução para pt-BR acontece no frontend com `ROTULOS_STATUS`, para painel, fila e donut usarem sempre os mesmos rótulos.
+
+Testes: `uv run pytest tests/test_painel.py` (RF014 / CARE-RF014), no padrão `integration_client` de `tests/test_integracao_forms.py` (banco isolado em `tmp_path`).
 
 ### [SCHEMA] Interface de integração alvo (não implementada)
 

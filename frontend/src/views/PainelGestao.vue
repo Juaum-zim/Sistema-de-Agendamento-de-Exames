@@ -221,7 +221,7 @@
           <Card>
             <template #header>
               <h3 class="font-semibold text-paper-text">Gargalos da fila</h3>
-              <p class="text-xs text-gray-500">Etapa × unidade com maior idade média</p>
+              <p class="text-xs text-gray-500">Etapa com maior idade média nas unidades do filtro</p>
             </template>
             <DataTable
               :headers="COLUNAS_GARGALOS"
@@ -234,8 +234,7 @@
               <template #celula="{ header, item }">
                 <span v-if="header.value === 'etapa'" class="font-medium text-gray-800">{{ rotuloStatus(item.etapa) }}</span>
                 <span v-else-if="header.value === 'quantidade'">{{ item.quantidade }} solic.</span>
-                <span v-else-if="header.value === 'horas'" class="font-semibold text-paper-text">{{ item.horas }} h</span>
-                <span v-else class="text-gray-600">{{ item.unidadeSolicitante }}</span>
+                <span v-else class="font-semibold text-paper-text">{{ item.horas }} h</span>
               </template>
             </DataTable>
           </Card>
@@ -336,7 +335,6 @@ const COLUNAS_AGING = [
 ];
 const COLUNAS_GARGALOS = [
   { text: 'Etapa', value: 'etapa' },
-  { text: 'Unidade', value: 'unidadeSolicitante' },
   { text: 'Solicitações', value: 'quantidade' },
   { text: 'Espera média', value: 'horas' },
 ];
@@ -440,7 +438,7 @@ const linhasAging = computed(() => ordenarPor(
 const linhasGargalos = computed(() => ordenarPor(
   indicadores.value.gargalos.map((item, indice) => ({
     ...item,
-    id: `${item.etapa}-${item.unidadeSolicitante}-${indice}`,
+    id: `${item.etapa}-${indice}`,
   })),
   ordenacoes.value.gargalos,
 ));

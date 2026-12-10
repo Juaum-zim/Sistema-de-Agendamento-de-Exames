@@ -796,22 +796,19 @@ export async function listarIndicadores(filtros: FiltroPainel): Promise<Indicado
     }))
     .filter((desfecho) => desfecho.quantidade > 0);
 
-  // Gargalos: etapa × unidade com a maior idade média entre os pendentes.
-  const idadesPorEtapa = new Map<string, { etapa: string; unidade: string; idades: number[] }>();
+  // Gargalos: etapa com a maior idade média entre os pendentes do recorte
+  // (as unidades já vêm filtradas em pendentesItens, quando selecionadas).
+  const idadesPorEtapa = new Map<string, number[]>();
   pendentesItens.forEach((item) => {
-    const chave = `${item.status}::${item.setorSolicitante}`;
-    const registro = idadesPorEtapa.get(chave)
-      ?? { etapa: item.status, unidade: item.setorSolicitante, idades: [] as number[] };
-    registro.idades.push(horasDesdeReferencia(item.recebidaEm));
-    idadesPorEtapa.set(chave, registro);
+    const lista = idadesPorEtapa.get(item.status) ?? [];
+    lista.push(horasDesdeReferencia(item.recebidaEm));
+    idadesPorEtapa.set(item.status, lista);
   });
-  const gargalos = Array.from(idadesPorEtapa.values())
-    .map((registro) => ({
-      etapa: registro.etapa,
-      unidadeSolicitante: registro.unidade,
-      horas: Math.round(mediaHoras(registro.idades)),
-      quantidade: registro.idades.length,
-    }))
+  const gargalos = Array.from(idadesPorEtapa, ([etapa, idades]) => ({
+    etapa,
+    horas: Math.round(mediaHoras(idades)),
+    quantidade: idades.length,
+  }))
     .sort((a, b) => b.horas - a.horas || b.quantidade - a.quantidade)
     .slice(0, MAX_GARGALOS_MOCK);
 

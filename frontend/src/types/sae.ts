@@ -292,7 +292,6 @@ export interface Serie {
 
 export interface Gargalo {
   etapa: string;
-  unidadeSolicitante: string;
   horas: number;
   quantidade: number;
 }

@@ -14,7 +14,7 @@
 | RF011 | Efetivação do Agendamento | Marcação da solicitação recebida na agenda local antes do contato com o paciente, para garantir a vaga, sem exigir aceite prévio; divergências pendentes continuam bloqueando (RN-04). (RN-07) | Essencial |
 | RF012 | Alteração de Fila | Alteração da ordem da fila pela Área Gestora, exigindo justificativa formal. (RN-03) | Importante |
 | RF013 | Histórico e Auditoria | Consulta ao histórico completo de cada solicitação (quem fez, o quê e quando). (RN-08) | Essencial |
-| RF014 | Painel de Gestão | Painel em tempo real com solicitações pendentes, tempo médio de validação, exames agendados, gargalos e taxa de erro, com gráficos interativos, tabelas ordenáveis e exportação em PDF da visão atual. | Importante |
+| RF014 | Painel de Gestão | Painel em tempo real com solicitações pendentes, tempo médio de validação, exames agendados, gargalos e taxa de erro, com gráficos interativos, tabelas ordenáveis, filtros de tipo/unidade em múltipla seleção e exportação em PDF da visão atual. | Importante |
 | RF016 | Controle de Acesso | Perfis de acesso (Área Gestora, Operador, Chefia, Administrador TI) com permissões distintas. | Essencial |
 | RF017 | Cancelamento e Reagendamento | Cancelamento ou remarcação de exame já efetivado, com justificativa e retorno da vaga à fila. | Desejável |
 | RF018 | Recebimento de Dados Externos | Recebimento dos dados preenchidos pelo paciente em formulário externo e criação da solicitação na fila. | Essencial |
@@ -109,8 +109,8 @@ Para cada requisito, a implementação deve seguir o padrão:
 
 ### [CARE-RF014] Painel de Gestão
 * **Context (Contexto)**: Solicitações e agendamentos registrados; usuário com perfil de Gestão, Chefia ou Área Gestora.
-* **Action (Ação)**: Criar endpoint GET `/api/painel/indicadores` (leitura, com RBAC no backend) e a tela `/painel` com os indicadores da seção 8 do documento de negócio, gráficos interativos, tabelas ordenáveis e exportação em PDF da visão atual.
-* **Result (Resultado)**: Indicadores atualizados em tempo real; acesso somente de leitura; PDF reflete os filtros aplicados.
+* **Action (Ação)**: Criar endpoint GET `/api/painel/indicadores` (leitura, com RBAC no backend, filtros de tipo/unidade com múltiplos valores separados por vírgula) e a tela `/painel` com os indicadores da seção 8 do documento de negócio, gráficos interativos, tabelas ordenáveis, filtros por checkbox de múltipla seleção e exportação em PDF da visão atual.
+* **Result (Resultado)**: Indicadores atualizados em tempo real; acesso somente de leitura; PDF reflete os filtros aplicados; gargalos agregados por etapa entre as unidades selecionadas.
 * **Evaluation (Avaliação)**: Executar `pytest tests/test_painel.py` e `npm run build` (ambos devem passar com 100% de sucesso).
 
 ### [CARE-RF016] Controle de Acesso por Perfil

@@ -210,10 +210,13 @@ def test_indicadores_calcula_kpis_do_cenario(painel_client):
     assert aging["ALTA"]["maxHoras"] == 30.0
     assert aging["BAIXA"]["mediaHoras"] == 5.0
 
-    # Gargalos: a etapa mais antiga primeiro (ORTOPEDIA, 10 h paradas).
-    assert dados["gargalos"][0]["unidadeSolicitante"] == "ORTOPEDIA"
-    assert dados["gargalos"][0]["horas"] == 10
-    assert dados["gargalos"][0]["etapa"] == "AGUARDANDO_CONFIRMACAO"
+    # Gargalos: a etapa mais antiga primeiro (AGUARDANDO_CONFIRMACAO, 10 h
+    # paradas), agregada entre as unidades do recorte — sem coluna de unidade.
+    assert dados["gargalos"][0] == {
+        "etapa": "AGUARDANDO_CONFIRMACAO",
+        "horas": 10,
+        "quantidade": 1,
+    }
 
     # Desfechos de contato e evolução diária.
     assert dados["desfechosContato"] == [{"resultado": "ACEITE", "quantidade": 1}]
@@ -288,6 +291,34 @@ def test_indicadores_aceita_filtros_multiplos(painel_client):
         params={"tipoExame": " Imagem , Laboratório "},
     ).json()
     assert com_espacos["pendentes"] == 3
+
+
+def test_gargalos_agregam_por_etapa_nas_unidades_filtradas(painel_client):
+    """Sem coluna de unidade: cada etapa agrega as unidades selecionadas no filtro."""
+    headers = _headers(_token_admin(painel_client))
+
+    recorte = painel_client.get(
+        "/api/painel/indicadores",
+        headers=headers,
+        params={"unidadeSolicitante": "CARDIOLOGIA,ORTOPEDIA"},
+    ).json()
+    assert "unidadeSolicitante" not in recorte["gargalos"][0]
+    # ORTOPEDIA (AGUARDANDO_CONFIRMACAO, 10 h) + CARDIOLOGIA (RECEBIDA, 5 h e
+    # AGUARDANDO_CONTATO, 2 h), agregadas por etapa e ordenadas pela espera.
+    assert [item["etapa"] for item in recorte["gargalos"]] == [
+        "AGUARDANDO_CONFIRMACAO",
+        "RECEBIDA",
+        "AGUARDANDO_CONTATO",
+    ]
+    assert sum(item["quantidade"] for item in recorte["gargalos"]) == 3
+
+    # NEUROLOGIA só tem solicitações finalizadas: nenhum gargalo pendente.
+    neuro = painel_client.get(
+        "/api/painel/indicadores",
+        headers=headers,
+        params={"unidadeSolicitante": "NEUROLOGIA"},
+    ).json()
+    assert neuro["gargalos"] == []
 
 
 def test_indicadores_exige_token(painel_client):

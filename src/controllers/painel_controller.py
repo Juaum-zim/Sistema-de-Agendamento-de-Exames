@@ -10,7 +10,8 @@ Métricas derivadas (não há colunas dedicadas no modelo):
 - tempo médio de validação: trilha `VALIDAR_DIVERGENCIAS` em `audit_logs`
   menos `solicitacoes.recebida_em` (não existe coluna `validado_em`);
 - tempo até agendamento: `agendamentos.criado_em - solicitacoes.recebida_em`;
-- gargalos: idade média (`agora - atualizado_em`) por etapa × unidade;
+- gargalos: idade média (`agora - atualizado_em`) por etapa, entre as
+  unidades selecionadas no filtro de unidade (quando aplicado);
 - taxa de erro: % de solicitações com divergências ou alertas registrados.
 
 Status e etapa são devolvidos como chaves brutas (`RECEBIDA`, `AGENDADA`, ...);
@@ -241,31 +242,29 @@ async def calcular_indicadores(
         pendentes_por_unidade, key=lambda chave: (-pendentes_por_unidade[chave], chave)
     )[:MAX_UNIDADES]
 
-    # Gargalos: etapa × unidade com a maior idade média (somente pendentes).
+    # Gargalos: etapa com a maior idade média entre os pendentes do recorte.
+    # As unidades vêm do filtro de múltipla seleção (quando aplicado) e são
+    # agregadas aqui — por isso a resposta não tem coluna de unidade.
     linhas_gargalo = (
         await db.execute(
-            select(
-                Solicitacao.status,
-                Solicitacao.setor_solicitante,
-                Solicitacao.atualizado_em,
-            ).where(*condicoes_pendentes)
+            select(Solicitacao.status, Solicitacao.atualizado_em).where(
+                *condicoes_pendentes
+            )
         )
     ).all()
-    idade_por_chave: Dict[Any, List[float]] = {}
-    for status_valor, unidade, atualizado_em in linhas_gargalo:
-        chave = (str(status_valor), str(unidade or "—"))
-        idade_por_chave.setdefault(chave, []).append(
+    idade_por_etapa: Dict[str, List[float]] = {}
+    for status_valor, atualizado_em in linhas_gargalo:
+        idade_por_etapa.setdefault(str(status_valor), []).append(
             _horas_entre(atualizado_em, agora)
         )
     gargalos = sorted(
         (
             {
-                "etapa": chave[0],
-                "unidadeSolicitante": chave[1],
+                "etapa": etapa,
                 "horas": round(_media(idades, casas=0)),
                 "quantidade": len(idades),
             }
-            for chave, idades in idade_por_chave.items()
+            for etapa, idades in idade_por_etapa.items()
         ),
         key=lambda item: (-item["horas"], -item["quantidade"]),
     )[:MAX_GARGALOS]

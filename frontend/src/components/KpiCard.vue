@@ -13,7 +13,7 @@ const props = withDefaults(defineProps<{
   titulo: string;
   valor: string | number;
   detalhe?: string;
-  cor?: 'primary' | 'info' | 'success' | 'warning';
+  cor?: 'primary' | 'info' | 'success' | 'warning' | 'danger';
 }>(), { detalhe: '', cor: 'primary' });
 
 const borda = computed(() => ({
@@ -21,5 +21,6 @@ const borda = computed(() => ({
   info: 'border-paper-info',
   success: 'border-paper-success',
   warning: 'border-paper-warning',
+  danger: 'border-paper-danger',
 }[props.cor]));
 </script>

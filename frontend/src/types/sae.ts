@@ -297,16 +297,46 @@ export interface Gargalo {
   quantidade: number;
 }
 
+/** Ranking de unidades pela concentração de pendências (top 10 do painel). */
+export interface TopUnidade {
+  unidade: string;
+  pendentes: number;
+  taxaErro: number;
+  tempoMedioValidacao: number;
+}
+
+/** Espera desde o recebimento, agrupada por faixa de prioridade. */
+export interface AgingPrioridade {
+  faixa: string;
+  quantidade: number;
+  minHoras: number;
+  mediaHoras: number;
+  maxHoras: number;
+}
+
+/** Desfecho dos contatos realizados com o paciente no período. */
+export interface DesfechoContato {
+  resultado: ResultadoContato;
+  quantidade: number;
+}
+
 export interface Indicadores {
   pendentes: number;
   tempoMedioValidacao: number;
   agendados: number;
   taxaErro: number;
+  /** % das solicitações recebidas no período que já saíram com agendamento. */
+  taxaConversao: number;
   tempoMedioAgendamento: number;
   gargalos: Gargalo[];
   porTipo: Serie[];
   porPrioridade: Serie[];
+  porStatus: Serie[];
   evolucao: Serie[];
+  evolucaoAgendadas: Serie[];
+  topUnidades: TopUnidade[];
+  agingPrioridade: AgingPrioridade[];
+  desfechosContato: DesfechoContato[];
 }
 
 export interface Relatorio {
@@ -338,6 +368,12 @@ export interface FiltroFila {
 export interface FiltroIndicadores {
   periodo: string;
   tipoExame: string;
+}
+
+/** Recorte do Painel de Gestão: além do período/tipo, recorta status e unidade. */
+export interface FiltroPainel extends FiltroIndicadores {
+  status: string;
+  unidadeSolicitante: string;
 }
 
 /** Situação do processamento de uma resposta do Microsoft Forms. */

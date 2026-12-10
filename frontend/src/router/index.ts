@@ -2,18 +2,22 @@ import { createRouter, createWebHistory, NavigationGuardNext } from 'vue-router'
 import { useAuthStore } from '../stores/auth';
 import { USAR_MOCKS } from '../config/mocks';
 import type { Perfil } from '../types/sae';
-import Home from '../views/Home.vue';
-import Login from '../views/Login.vue';
-import Configuracoes from '../views/Configuracoes.vue';
-import Exemplos from '../views/Exemplos.vue';
-import Pacientes from '../views/Pacientes.vue';
-import FilaMarcacao from '../views/FilaMarcacao.vue';
-import PainelGestao from '../views/PainelGestao.vue';
-import Relatorios from '../views/Relatorios.vue';
-import CriteriosPriorizacao from '../views/CriteriosPriorizacao.vue';
-import Equipe from '../views/Equipe.vue';
-import Integracoes from '../views/Integracoes.vue';
-import AcessoNegado from '../views/AcessoNegado.vue';
+
+// As views são carregadas sob demanda (dynamic import) para dividir o bundle
+// em chunks por rota — o Painel de Gestão, por exemplo, só baixa Chart.js e
+// as bibliotecas de PDF quando o usuário abre a tela.
+const Home = () => import('../views/Home.vue');
+const Login = () => import('../views/Login.vue');
+const Configuracoes = () => import('../views/Configuracoes.vue');
+const Exemplos = () => import('../views/Exemplos.vue');
+const Pacientes = () => import('../views/Pacientes.vue');
+const FilaMarcacao = () => import('../views/FilaMarcacao.vue');
+const PainelGestao = () => import('../views/PainelGestao.vue');
+const Relatorios = () => import('../views/Relatorios.vue');
+const CriteriosPriorizacao = () => import('../views/CriteriosPriorizacao.vue');
+const Equipe = () => import('../views/Equipe.vue');
+const Integracoes = () => import('../views/Integracoes.vue');
+const AcessoNegado = () => import('../views/AcessoNegado.vue');
 
 const perfisOperacao: Perfil[] = ['OPERADOR', 'CHEFIA', 'AREA_GESTORA'];
 const perfisGestao: Perfil[] = ['CHEFIA', 'AREA_GESTORA', 'ADMIN_TI'];

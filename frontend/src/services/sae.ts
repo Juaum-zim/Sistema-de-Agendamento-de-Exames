@@ -14,6 +14,7 @@ import type {
   EventoHistorico,
   FiltroFila,
   FiltroIndicadores,
+  FiltroPainel,
   FormsEvento,
   Indicadores,
   Relatorio,
@@ -650,52 +651,182 @@ export async function desfazerAcaoFila(id: string, autor: string): Promise<Solic
   return clonar(solicitacao);
 }
 
-export async function listarIndicadores(filtros: FiltroIndicadores): Promise<Indicadores> {
+/** Horas entre dois instantes ISO, sem valores negativos e com uma casa decimal. */
+function horasEntre(inicio: string, fim: string): number {
+  const delta = (new Date(fim).getTime() - new Date(inicio).getTime()) / 3_600_000;
+  return Math.max(0, Math.round(delta * 10) / 10);
+}
+
+/**
+ * Instante em que a solicitação foi validada.
+ * O mock não tem coluna dedicada: usa o evento de validação do histórico e,
+ * na ausência dele, a entrada na fila priorizada (mesma derivação do backend,
+ * que consulta a trilha de auditoria).
+ */
+function instanteValidacao(item: Solicitacao): string {
+  const validacao = item.historico.find((evento) => /valida/i.test(evento.acao));
+  if (validacao) return validacao.em;
+  const priorizacao = item.historico.find((evento) => evento.acao.includes('inserida na fila'));
+  return priorizacao?.em ?? item.recebidaEm;
+}
+
+/** Média arredondada; `0` quando não há amostras. */
+function mediaHoras(valores: number[]): number {
+  if (!valores.length) return 0;
+  return Math.round((valores.reduce((soma, valor) => soma + valor, 0) / valores.length) * 10) / 10;
+}
+
+/** Conta ocorrências por chave, preservando a ordem de inserção. */
+function contarPor<T>(itens: T[], chave: (item: T) => string): Map<string, number> {
+  const mapa = new Map<string, number>();
+  itens.forEach((item) => {
+    const valor = chave(item);
+    mapa.set(valor, (mapa.get(valor) ?? 0) + 1);
+  });
+  return mapa;
+}
+
+const ORDEM_STATUS_MOCK = [
+  'RECEBIDA',
+  'PENDENTE_CORRECAO',
+  'AGUARDANDO_CONTATO',
+  'AGUARDANDO_CONFIRMACAO',
+  'AGUARDANDO_REAGENDAMENTO',
+  'AGENDADA',
+  'CANCELADA',
+];
+const ORDEM_PRIORIDADE_MOCK = ['ALTA', 'MEDIA', 'BAIXA'];
+const ORDEM_DESFECHOS_MOCK = ['ACEITE', 'RECUSA', 'SEM_RESPOSTA'];
+const MAX_GARGALOS_MOCK = 5;
+const MAX_UNIDADES_MOCK = 10;
+
+export async function listarIndicadores(filtros: FiltroPainel): Promise<Indicadores> {
   if (!USAR_MOCKS) {
     const { data } = await api.get<Indicadores>('/api/painel/indicadores', { params: filtros });
     return data;
   }
   await pausa();
-  const base = filaCompleta({ ...FILTROS_TODOS, tipoExame: filtros.tipoExame, periodo: filtros.periodo });
-  const pendentes = base.filter((item) => !['AGENDADA', 'CANCELADA'].includes(item.status)).length;
-  const agendados = base.filter((item) => item.status === 'AGENDADA').length;
-  const comAlerta = base.filter((item) => item.alertas.length > 0 || item.divergencias.length > 0).length;
-  const porTipoMap = new Map<string, number>();
-  const porPrioridadeMap = new Map<string, number>();
-  const porUnidadeMap = new Map<string, number>();
-  const porDiaMap = new Map<string, number>();
-  const horas: number[] = [];
-  base.forEach((item) => {
-    porTipoMap.set(item.tipoExame, (porTipoMap.get(item.tipoExame) ?? 0) + 1);
-    porPrioridadeMap.set(item.prioridade, (porPrioridadeMap.get(item.prioridade) ?? 0) + 1);
-    porUnidadeMap.set(item.setorSolicitante, (porUnidadeMap.get(item.setorSolicitante) ?? 0) + 1);
-    const dia = item.recebidaEm.slice(0, 10);
-    porDiaMap.set(dia, (porDiaMap.get(dia) ?? 0) + 1);
-    horas.push(horasDesdeReferencia(item.recebidaEm));
+  const base = filaCompleta({ ...FILTROS_TODOS, ...filtros });
+  const pendentesItens = base.filter((item) => !['AGENDADA', 'CANCELADA'].includes(item.status));
+  const agendamentos = base.filter((item) => item.agendamento !== null);
+  const comErro = (item: Solicitacao) => item.alertas.length > 0 || item.divergencias.length > 0;
+  const corteContato = !filtros.periodo || filtros.periodo === 'todos'
+    ? null
+    : Number(filtros.periodo);
+
+  const validacoes = pendentesItens.map((item) => horasEntre(item.recebidaEm, instanteValidacao(item)));
+  const temposAteAgendamento = agendamentos.map((item) =>
+    horasEntre(item.recebidaEm, item.agendamento?.criadoEm ?? item.recebidaEm));
+
+  const porStatus = contarPor(base, (item) => item.status);
+  const porTipo = contarPor(pendentesItens, (item) => item.tipoExame);
+  const porPrioridade = contarPor(pendentesItens, (item) => item.prioridade);
+
+  // Top unidades: onde se concentram as pendências e os erros.
+  const pendentesPorUnidade = contarPor(pendentesItens, (item) => item.setorSolicitante);
+  const errosPorUnidade = contarPor(pendentesItens.filter(comErro), (item) => item.setorSolicitante);
+  const validacoesPorUnidade = new Map<string, number[]>();
+  pendentesItens.forEach((item) => {
+    const lista = validacoesPorUnidade.get(item.setorSolicitante) ?? [];
+    lista.push(horasEntre(item.recebidaEm, instanteValidacao(item)));
+    validacoesPorUnidade.set(item.setorSolicitante, lista);
   });
-  const mediaHoras = horas.length ? Math.round(horas.reduce((soma, valor) => soma + valor, 0) / horas.length) : 0;
-  const fator = filtros.periodo === 'todos' ? 4 : Math.max(1, Number(filtros.periodo) / 24);
-  const etapas = ['Validação com AGHUX', 'Contato com paciente', 'Validação automática'];
-  const gargalos = Array.from(porUnidadeMap, ([unidade, quantidade], indice) => ({
-    etapa: etapas[indice] ?? 'Fila de espera',
-    unidadeSolicitante: unidade,
-    horas: Math.round((9 - indice * 2) * fator),
-    quantidade,
-  })).slice(0, 3);
-  const evolucao = Array.from(porDiaMap.keys()).sort().slice(-7).map((dia) => ({
-    rotulo: `${dia.slice(8, 10)}/${dia.slice(5, 7)}`,
-    valor: porDiaMap.get(dia) ?? 0,
-  }));
+  const topUnidades = Array.from(pendentesPorUnidade)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+    .slice(0, MAX_UNIDADES_MOCK)
+    .map(([unidade, pendentes]) => ({
+      unidade,
+      pendentes,
+      taxaErro: pendentes
+        ? Math.round(((errosPorUnidade.get(unidade) ?? 0) / pendentes) * 1000) / 10
+        : 0,
+      tempoMedioValidacao: mediaHoras(validacoesPorUnidade.get(unidade) ?? []),
+    }));
+
+  // Aging: horas de espera desde o recebimento, por faixa de prioridade.
+  const esperasPorPrioridade = new Map<string, number[]>();
+  pendentesItens.forEach((item) => {
+    const lista = esperasPorPrioridade.get(item.prioridade) ?? [];
+    lista.push(horasDesdeReferencia(item.recebidaEm));
+    esperasPorPrioridade.set(item.prioridade, lista);
+  });
+  const agingPrioridade = ORDEM_PRIORIDADE_MOCK
+    .filter((faixa) => esperasPorPrioridade.has(faixa))
+    .map((faixa) => {
+      const esperas = esperasPorPrioridade.get(faixa) ?? [];
+      return {
+        faixa,
+        quantidade: esperas.length,
+        minHoras: Math.min(...esperas),
+        mediaHoras: mediaHoras(esperas),
+        maxHoras: Math.max(...esperas),
+      };
+    });
+
+  // Desfechos dos contatos realizados dentro do recorte de período.
+  const contatos = base
+    .flatMap((item) => item.contatos)
+    .filter((contato) => corteContato === null || !Number.isFinite(corteContato)
+      || horasDesdeReferencia(contato.realizadoEm) <= corteContato);
+  const desfechosContato = ORDEM_DESFECHOS_MOCK
+    .map((resultado) => ({
+      resultado: resultado as ResultadoContato,
+      quantidade: contatos.filter((contato) => contato.resultado === resultado).length,
+    }))
+    .filter((desfecho) => desfecho.quantidade > 0);
+
+  // Gargalos: etapa × unidade com a maior idade média entre os pendentes.
+  const idadesPorEtapa = new Map<string, { etapa: string; unidade: string; idades: number[] }>();
+  pendentesItens.forEach((item) => {
+    const chave = `${item.status}::${item.setorSolicitante}`;
+    const registro = idadesPorEtapa.get(chave)
+      ?? { etapa: item.status, unidade: item.setorSolicitante, idades: [] as number[] };
+    registro.idades.push(horasDesdeReferencia(item.recebidaEm));
+    idadesPorEtapa.set(chave, registro);
+  });
+  const gargalos = Array.from(idadesPorEtapa.values())
+    .map((registro) => ({
+      etapa: registro.etapa,
+      unidadeSolicitante: registro.unidade,
+      horas: Math.round(mediaHoras(registro.idades)),
+      quantidade: registro.idades.length,
+    }))
+    .sort((a, b) => b.horas - a.horas || b.quantidade - a.quantidade)
+    .slice(0, MAX_GARGALOS_MOCK);
+
+  // Evolução diária: recebidas × agendadas nas 7 últimas datas com dados.
+  const recebidasPorDia = contarPor(base, (item) => item.recebidaEm.slice(0, 10));
+  const agendadasPorDia = contarPor(
+    agendamentos,
+    (item) => (item.agendamento?.criadoEm ?? '').slice(0, 10),
+  );
+  const dias = Array.from(new Set([...recebidasPorDia.keys(), ...agendadasPorDia.keys()]))
+    .filter(Boolean)
+    .sort()
+    .slice(-7);
+  const rotulo = (dia: string): string => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+
   return {
-    pendentes,
-    tempoMedioValidacao: Math.round((mediaHoras / 24) * 10) / 10,
-    agendados,
-    taxaErro: base.length ? Math.round((comAlerta / base.length) * 1000) / 10 : 0,
-    tempoMedioAgendamento: Math.round((mediaHoras / 24) * 1.3 * 10) / 10,
+    pendentes: pendentesItens.length,
+    tempoMedioValidacao: mediaHoras(validacoes),
+    agendados: base.filter((item) => item.status === 'AGENDADA').length,
+    taxaErro: base.length ? Math.round((base.filter(comErro).length / base.length) * 1000) / 10 : 0,
+    taxaConversao: base.length ? Math.round((agendamentos.length / base.length) * 1000) / 10 : 0,
+    tempoMedioAgendamento: mediaHoras(temposAteAgendamento),
     gargalos,
-    porTipo: Array.from(porTipoMap, ([rotulo, valor]) => ({ rotulo, valor })),
-    porPrioridade: Array.from(porPrioridadeMap, ([rotulo, valor]) => ({ rotulo, valor })),
-    evolucao,
+    porTipo: Array.from(porTipo, ([rotuloChave, valor]) => ({ rotulo: rotuloChave, valor }))
+      .sort((a, b) => b.valor - a.valor || a.rotulo.localeCompare(b.rotulo, 'pt-BR')),
+    porPrioridade: ORDEM_PRIORIDADE_MOCK
+      .filter((chave) => porPrioridade.has(chave))
+      .map((chave) => ({ rotulo: chave, valor: porPrioridade.get(chave) ?? 0 })),
+    porStatus: ORDEM_STATUS_MOCK
+      .filter((chave) => porStatus.has(chave))
+      .map((chave) => ({ rotulo: chave, valor: porStatus.get(chave) ?? 0 })),
+    evolucao: dias.map((dia) => ({ rotulo: rotulo(dia), valor: recebidasPorDia.get(dia) ?? 0 })),
+    evolucaoAgendadas: dias.map((dia) => ({ rotulo: rotulo(dia), valor: agendadasPorDia.get(dia) ?? 0 })),
+    topUnidades,
+    agingPrioridade,
+    desfechosContato,
   };
 }
 

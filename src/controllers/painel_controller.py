@@ -89,6 +89,18 @@ def _janela(periodo: Optional[str]) -> Optional[datetime]:
     return _agora() - timedelta(hours=horas) if horas > 0 else None
 
 
+def _lista(valor: Optional[str]) -> List[str]:
+    """Divide um filtro separado por vírgulas em valores limpos (vazio = sem filtro).
+
+    O painel aceita múltiplos tipos/unidades ("Imagem,Laboratório"); uma única
+    ocorrência funciona igual. Os valores vêm do export AGHUX, que não contém
+    vírgulas nos campos de tipo ou setor solicitante.
+    """
+    if not valor:
+        return []
+    return [parte.strip() for parte in valor.split(",") if parte.strip()]
+
+
 async def calcular_indicadores(
     db: AsyncSession,
     *,
@@ -102,21 +114,21 @@ async def calcular_indicadores(
     Os filtros de período/tipo/status/unidade valem para as métricas de
     solicitação; nas métricas de evento (agendamentos e contatos) o período
     é aplicado sobre a data do próprio evento, como manda a especificação
-    ("quantidade marcada no período").
+    ("quantidade marcada no período"). Tipo e unidade aceitam múltiplos
+    valores separados por vírgula e viram `IN (...)` no recorte — `_condicoes_fila`
+    continua intocado para a fila manter o filtro único dela.
     """
     agora = _agora()
     corte = _janela(periodo)
-    condicoes = _condicoes_fila(
-        status_filtro=status_filtro,
-        tipo_exame=tipo_exame,
-        unidade_solicitante=unidade_solicitante,
-        periodo=periodo,
-    )
-    condicoes_base = _condicoes_fila(
-        status_filtro=status_filtro,
-        tipo_exame=tipo_exame,
-        unidade_solicitante=unidade_solicitante,
-    )
+    recorte: List[Any] = []
+    tipos = _lista(tipo_exame)
+    if tipos:
+        recorte.append(Solicitacao.tipo_exame.in_(tipos))
+    unidades = _lista(unidade_solicitante)
+    if unidades:
+        recorte.append(Solicitacao.setor_solicitante.in_(unidades))
+    condicoes = [*_condicoes_fila(status_filtro=status_filtro, periodo=periodo), *recorte]
+    condicoes_base = [*_condicoes_fila(status_filtro=status_filtro), *recorte]
     condicoes_pendentes = [*condicoes, Solicitacao.status.notin_(list(STATUS_FINAIS))]
     condicoes_erros = [
         *condicoes,

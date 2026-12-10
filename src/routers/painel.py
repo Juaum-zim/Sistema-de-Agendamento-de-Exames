@@ -53,12 +53,20 @@ painel_router = APIRouter(
 async def indicadores(
     db: AsyncSession = Depends(get_app_db_session),
     current_user: dict = Depends(verificar_painel),
-    periodo: Optional[str] = Query(None),
-    tipoExame: Optional[str] = Query(None),
+    periodo: Optional[str] = Query(None, description="Janela em horas ou 'todos'"),
+    tipoExame: Optional[str] = Query(
+        None, description="Tipos de exame separados por vírgula (ex.: Imagem,Laboratório)"
+    ),
     status_filtro: Optional[str] = Query(None, alias="status"),
-    unidadeSolicitante: Optional[str] = Query(None),
+    unidadeSolicitante: Optional[str] = Query(
+        None, description="Unidades solicitantes separadas por vírgula"
+    ),
 ):
-    """Calcula os KPIs do painel para o recorte informado (Seção 8 da spec)."""
+    """Calcula os KPIs do painel para o recorte informado (Seção 8 da spec).
+
+    `tipoExame` e `unidadeSolicitante` aceitam múltiplos valores separados por
+    vírgula; vazio (ou ausente) significa sem restrição.
+    """
     return await controller.calcular_indicadores(
         db,
         periodo=periodo,

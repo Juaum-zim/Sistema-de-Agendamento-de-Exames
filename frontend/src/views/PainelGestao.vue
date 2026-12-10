@@ -47,26 +47,20 @@
             <option value="720">Últimos 30 dias</option>
             <option value="todos">Todo o período</option>
           </select>
-          <select
+          <FiltroMultiSelect
             v-model="store.filtros.tipoExame"
-            class="form-control"
-            aria-label="Tipo de exame"
-            @change="store.aoFiltrar()"
-          >
-            <option value="">Todos os tipos</option>
-            <option v-for="tipo in tiposExame" :key="tipo" :value="tipo">{{ tipo }}</option>
-          </select>
-          <select
+            :opcoes="tiposExame"
+            rotulo="Tipo de exame"
+            placeholder="Todos os tipos"
+            @selecionar="store.aoFiltrar()"
+          />
+          <FiltroMultiSelect
             v-model="store.filtros.unidadeSolicitante"
-            class="form-control"
-            aria-label="Unidade solicitante"
-            @change="store.aoFiltrar()"
-          >
-            <option value="">Todas as unidades solicitantes</option>
-            <option v-for="unidade in unidadesSolicitantes" :key="unidade" :value="unidade">
-              {{ unidade }}
-            </option>
-          </select>
+            :opcoes="unidadesSolicitantes"
+            rotulo="Unidade solicitante"
+            placeholder="Todas as unidades"
+            @selecionar="store.aoFiltrar()"
+          />
         </div>
 
         <div v-if="filtrosAtivos.length" class="mt-3 flex flex-wrap items-center gap-2">
@@ -306,6 +300,7 @@ import { computed, onMounted, ref } from 'vue';
 import Button from '../components/Button.vue';
 import Card from '../components/Card.vue';
 import DataTable from '../components/DataTable.vue';
+import FiltroMultiSelect from '../components/FiltroMultiSelect.vue';
 import GraficoBarras from '../components/graficos/GraficoBarras.vue';
 import GraficoDonut from '../components/graficos/GraficoDonut.vue';
 import GraficoLinha from '../components/graficos/GraficoLinha.vue';
@@ -478,6 +473,14 @@ interface ChipFiltro {
   limpar: () => void;
 }
 
+/** "Tipo: Imagem" com um valor; "Tipo: Imagem +2" quando há vários marcados. */
+function rotuloSelecao(prefixo: string, valores: string[]): string {
+  const excedente = valores.length - 1;
+  return excedente > 0
+    ? `${prefixo}: ${valores[0]} +${excedente}`
+    : `${prefixo}: ${valores[0]}`;
+}
+
 /** Filtros aplicados, exibidos como chips removíveis no cabeçalho. */
 const filtrosAtivos = computed<ChipFiltro[]>(() => {
   const chips: ChipFiltro[] = [];
@@ -490,18 +493,18 @@ const filtrosAtivos = computed<ChipFiltro[]>(() => {
       limpar: () => { store.filtros.periodo = '168'; store.aoFiltrar(); },
     });
   }
-  if (tipoExame) {
+  if (tipoExame.length) {
     chips.push({
       chave: 'tipoExame',
-      rotulo: `Tipo: ${tipoExame}`,
-      limpar: () => { store.filtros.tipoExame = ''; store.aoFiltrar(); },
+      rotulo: rotuloSelecao('Tipo', tipoExame),
+      limpar: () => { store.filtros.tipoExame = []; store.aoFiltrar(); },
     });
   }
-  if (unidadeSolicitante) {
+  if (unidadeSolicitante.length) {
     chips.push({
       chave: 'unidadeSolicitante',
-      rotulo: `Unidade: ${unidadeSolicitante}`,
-      limpar: () => { store.filtros.unidadeSolicitante = ''; store.aoFiltrar(); },
+      rotulo: rotuloSelecao('Unidade', unidadeSolicitante),
+      limpar: () => { store.filtros.unidadeSolicitante = []; store.aoFiltrar(); },
     });
   }
   if (status) {
@@ -517,8 +520,12 @@ const filtrosAtivos = computed<ChipFiltro[]>(() => {
 /** Descrição textual do recorte, impressa no cabeçalho do PDF. */
 function descricaoRecorte(): string {
   const partes = [ROTULOS_PERIODO[store.filtros.periodo] ?? store.filtros.periodo];
-  if (store.filtros.tipoExame) partes.push(`tipo ${store.filtros.tipoExame}`);
-  if (store.filtros.unidadeSolicitante) partes.push(`unidade ${store.filtros.unidadeSolicitante}`);
+  if (store.filtros.tipoExame.length) {
+    partes.push(`tipo ${store.filtros.tipoExame.join(', ')}`);
+  }
+  if (store.filtros.unidadeSolicitante.length) {
+    partes.push(`unidade ${store.filtros.unidadeSolicitante.join(', ')}`);
+  }
   if (store.filtros.status) partes.push(`status ${rotuloStatus(store.filtros.status)}`);
   return partes.join(' · ');
 }

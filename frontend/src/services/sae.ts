@@ -80,9 +80,25 @@ function filtrarPorPeriodo(solicitacao: Solicitacao, periodo: string): boolean {
   return Number.isFinite(horas) && horasDesdeReferencia(solicitacao.recebidaEm) <= horas;
 }
 
-/** Fila completa, ordenada da solicitação mais prioritária para a menos prioritária. */
-function filaCompleta(filtros: FiltroFila): Solicitacao[] {
+/** Normaliza filtro único (string) ou múltiplo (array) em lista; vazio = sem restrição. */
+function paraLista(valor: string | string[]): string[] {
+  return Array.isArray(valor) ? valor : valor ? [valor] : [];
+}
+
+/**
+ * Fila completa, ordenada da solicitação mais prioritária para a menos prioritária.
+ * `tipoExame` e `unidadeSolicitante` aceitam string única (fila) ou array
+ * (Painel de Gestão com seleção múltipla).
+ */
+function filaCompleta(
+  filtros: Omit<FiltroFila, 'tipoExame' | 'unidadeSolicitante'> & {
+    tipoExame: string | string[];
+    unidadeSolicitante: string | string[];
+  },
+): Solicitacao[] {
   const termo = filtros.busca.trim().toLowerCase();
+  const tipos = paraLista(filtros.tipoExame);
+  const unidades = paraLista(filtros.unidadeSolicitante);
   return mockDb.solicitacoes
     .map((item) => {
       const pontuacao = calcularPontuacao(item.atributos, mockDb.criterios);
@@ -99,9 +115,8 @@ function filaCompleta(filtros: FiltroFila): Solicitacao[] {
       ].join(' ').toLowerCase();
       const buscaOk = !termo || alvo.includes(termo);
       const statusOk = !filtros.status || item.status === filtros.status;
-      const tipoOk = !filtros.tipoExame || item.tipoExame === filtros.tipoExame;
-      const unidadeOk = !filtros.unidadeSolicitante
-        || item.setorSolicitante === filtros.unidadeSolicitante;
+      const tipoOk = !tipos.length || tipos.includes(item.tipoExame);
+      const unidadeOk = !unidades.length || unidades.includes(item.setorSolicitante);
       return buscaOk && statusOk && tipoOk && unidadeOk && filtrarPorPeriodo(item, filtros.periodo);
     })
     .sort((a, b) => b.pontuacao - a.pontuacao
@@ -702,7 +717,13 @@ const MAX_UNIDADES_MOCK = 10;
 
 export async function listarIndicadores(filtros: FiltroPainel): Promise<Indicadores> {
   if (!USAR_MOCKS) {
-    const { data } = await api.get<Indicadores>('/api/painel/indicadores', { params: filtros });
+    // Múltipla seleção via vírgula (?tipoExame=Imagem,Laboratório); sem
+    // seleção o parâmetro sai da query para valer "sem restrição".
+    const { tipoExame, unidadeSolicitante, ...demais } = filtros;
+    const params: Record<string, unknown> = { ...demais };
+    if (tipoExame.length) params.tipoExame = tipoExame.join(',');
+    if (unidadeSolicitante.length) params.unidadeSolicitante = unidadeSolicitante.join(',');
+    const { data } = await api.get<Indicadores>('/api/painel/indicadores', { params });
     return data;
   }
   await pausa();

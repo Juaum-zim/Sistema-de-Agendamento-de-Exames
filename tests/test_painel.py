@@ -258,6 +258,38 @@ def test_indicadores_respeita_filtros_de_periodo_tipo_e_status(painel_client):
     assert [item["unidade"] for item in cardiologia["topUnidades"]] == ["CARDIOLOGIA"]
 
 
+def test_indicadores_aceita_filtros_multiplos(painel_client):
+    """Tipo e unidade aceitam lista separada por vírgula (múltipla seleção)."""
+    headers = _headers(_token_admin(painel_client))
+
+    tipos = painel_client.get(
+        "/api/painel/indicadores",
+        headers=headers,
+        params={"tipoExame": "Imagem,Laboratório"},
+    ).json()
+    assert tipos["pendentes"] == 3  # sol-1 (Imagem) + sol-2 e sol-5 (Laboratório)
+    assert {item["rotulo"] for item in tipos["porTipo"]} == {"Imagem", "Laboratório"}
+
+    unidades = painel_client.get(
+        "/api/painel/indicadores",
+        headers=headers,
+        params={"unidadeSolicitante": "CARDIOLOGIA,ORTOPEDIA"},
+    ).json()
+    assert unidades["pendentes"] == 3  # sol-1 e sol-2 (CARDIOLOGIA) + sol-5 (ORTOPEDIA)
+    assert {item["unidade"] for item in unidades["topUnidades"]} == {
+        "CARDIOLOGIA",
+        "ORTOPEDIA",
+    }
+
+    # Espaços em volta da vírgula são ignorados.
+    com_espacos = painel_client.get(
+        "/api/painel/indicadores",
+        headers=headers,
+        params={"tipoExame": " Imagem , Laboratório "},
+    ).json()
+    assert com_espacos["pendentes"] == 3
+
+
 def test_indicadores_exige_token(painel_client):
     """A rota é default-private: sem JWT a resposta é 401."""
     assert painel_client.get("/api/painel/indicadores").status_code == 401

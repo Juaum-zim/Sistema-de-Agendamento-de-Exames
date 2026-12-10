@@ -370,10 +370,18 @@ export interface FiltroIndicadores {
   tipoExame: string;
 }
 
-/** Recorte do Painel de Gestão: além do período/tipo, recorta status e unidade. */
-export interface FiltroPainel extends FiltroIndicadores {
+/**
+ * Recorte do Painel de Gestão: período e status simples; tipo de exame e
+ * unidade solicitante com **múltipla seleção** (vazio = sem restrição).
+ * Não estende `FiltroIndicadores` porque lá `tipoExame` é `string` único.
+ */
+export interface FiltroPainel {
+  periodo: string;
   status: string;
-  unidadeSolicitante: string;
+  /** Tipos de exame marcados no dropdown de checkboxes. */
+  tipoExame: string[];
+  /** Unidades solicitantes marcadas no dropdown de checkboxes. */
+  unidadeSolicitante: string[];
 }
 
 /** Situação do processamento de uma resposta do Microsoft Forms. */

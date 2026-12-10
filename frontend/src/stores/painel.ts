@@ -4,16 +4,18 @@ import { listarIndicadores } from '../services/sae';
 import type { FiltroPainel, Indicadores } from '../types/sae';
 
 /** Recorte padrão do painel: 7 dias, sem restrição de tipo, status ou unidade. */
-const FILTROS_PADRAO: FiltroPainel = {
-  periodo: '168',
-  tipoExame: '',
-  status: '',
-  unidadeSolicitante: '',
-};
+function filtrosPadrao(): FiltroPainel {
+  return {
+    periodo: '168',
+    tipoExame: [],
+    status: '',
+    unidadeSolicitante: [],
+  };
+}
 
 export const usePainelStore = defineStore('painel', () => {
   const indicadores = ref<Indicadores | null>(null);
-  const filtros = ref<FiltroPainel>({ ...FILTROS_PADRAO });
+  const filtros = ref<FiltroPainel>(filtrosPadrao());
   const carregando = ref(false);
   const erro = ref('');
   /** Instante (ISO) da última carga concluída, exibido no cabeçalho. */
@@ -49,7 +51,7 @@ export const usePainelStore = defineStore('painel', () => {
 
   /** Volta ao recorte padrão do painel. */
   function limparFiltros(): void {
-    filtros.value = { ...FILTROS_PADRAO };
+    filtros.value = filtrosPadrao();
     void carregar();
   }
 

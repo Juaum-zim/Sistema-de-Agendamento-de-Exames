@@ -38,19 +38,23 @@ def test_gerador_substitui_lote_e_mantem_referencia():
 def test_reimportacao_preserva_solicitacoes_simuladas():
     """Rodar o importador do CSV não apaga o cenário de demonstração."""
     existente = json.loads(FIXTURA.read_text(encoding="utf-8"))
+    export = [
+        item for item in existente["solicitacoes"] if not gerador.eh_sintetica(item)
+    ]
+    # Volume do export derivado do próprio fixture, para que o caso não
+    # dependa de contagens fixas do CSV.
     real = {
         "fonte": existente["fonte"],
         "referenciaEm": "2026-09-28T16:05:34.227",
-        "totalRegistros": 576,
-        "totalSolicitacoes": 493,
-        "solicitacoes": [
-            item for item in existente["solicitacoes"] if not gerador.eh_sintetica(item)
-        ],
+        "totalRegistros": sum(len(item["itens"]) for item in export),
+        "totalSolicitacoes": len(export),
+        "solicitacoes": export,
     }
 
     mesclado = gerador.mesclar_sinteticas(real, existente)
+    lote = gerador.extrair_sinteticas(existente)
 
-    assert len(gerador.extrair_sinteticas(mesclado)) == gerador.QUANTIDADE_PADRAO
+    assert len(gerador.extrair_sinteticas(mesclado)) == len(lote)
     assert mesclado["referenciaEm"] == existente["referenciaEm"]
     assert mesclado["totalSolicitacoes"] == existente["totalSolicitacoes"]
     assert mesclado["totalRegistros"] == existente["totalRegistros"]

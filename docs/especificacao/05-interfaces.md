@@ -308,10 +308,10 @@ O tipo `Agendamento` da fila foi renomeado para `AgendamentoRegistro` para não 
 ```typescript
 interface ResultadoFila {
   itens: Solicitacao[]; // 20 por página, da maior para a menor pontuação
-  total: number;        // 523 no fixture: 493 do export + 30 simuladas
+  total: number;        // 189 no fixture: 169 do export + 20 simuladas
   pagina: number;       // 1-based
   porPagina: number;    // 20
-  totalPaginas: number; // 27 com o fixture atual (523 / 20)
+  totalPaginas: number; // 10 com o fixture atual (189 / 20)
 }
 ```
 

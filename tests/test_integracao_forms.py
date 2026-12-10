@@ -48,13 +48,15 @@ def _enviar(cliente, *, response_id, nonce, corpo_resposta=None, headers=None):
         "responseId": response_id,
         "submittedAt": "2026-11-25T12:34:56Z",
         "resposta": corpo_resposta or {
-            "prontuario": "15004443",
-            "nome": "MARIA B5586253 3A 0948 BB0DC",
+            # Registro do export vigente: nome, cidade/UF e exame batem com o
+            # AGHUX; só o telefone diverge (81988888888 × 81999999999).
+            "prontuario": "22425912",
+            "nome": "ALEXSANDRA 6B52A 03 A8314",
             "telefone": "81988888888",
             "cidade": "Recife",
             "estado": "Pernambuco",
-            "codigoExame": "CMDIP",
-            "nomeExame": "CINTILOGRAFIA DO MIOCARDIO COM DIPIRIDAMOL",
+            "codigoExame": "RXMM1",
+            "nomeExame": "MAMOGRAFIA BILATERAL",
             "cpf": "123.456.789-09",
         },
     }
